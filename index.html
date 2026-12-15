@@ -857,17 +857,26 @@
 
       let dedsHTML = '';
       if (p.contributions.length > 0 || p.otherDeds.length > 0 || p.adjustment) {
-        dedsHTML = '<div class="payslip-deductions"><div class="ded-title">Deductions</div>';
-        p.contributions.forEach(function(d) {
-          dedsHTML += '<div class="ded-item"><span>' + d.label + ' (Contribution)</span><span>' + fmtAmt(d.value) + '</span></div>';
-        });
-        p.otherDeds.forEach(function(d) {
-          dedsHTML += '<div class="ded-item"><span>' + d.label + '</span><span>' + fmtAmt(d.value) + '</span></div>';
-        });
-        if (p.adjustment) {
-          dedsHTML += '<div class="ded-item"><span>Other adjustments</span><span>' + fmtAmt(p.adjustment) + '</span></div>';
+        if (p.contributions.length > 0) {
+          const contribTotal = p.contributions.reduce(function(s, d) { return s + d.value; }, 0);
+          dedsHTML += '<div class="payslip-deductions"><div class="ded-title">Contributions</div>';
+          p.contributions.forEach(function(d) {
+            dedsHTML += '<div class="ded-item"><span>' + d.label + '</span><span>' + fmtAmt(d.value) + '</span></div>';
+          });
+          dedsHTML += '<div class="ded-item" style="border-top:1px solid #eee;padding-top:4px;margin-top:4px;">';
+          dedsHTML += '<span style="font-weight:600;">Total Contributions</span>';
+          dedsHTML += '<span style="font-weight:600;">' + fmtAmt(contribTotal) + '</span></div></div>';
         }
-        dedsHTML += '</div>';
+        if (p.otherDeds.length > 0 || p.adjustment) {
+          dedsHTML += '<div class="payslip-deductions"><div class="ded-title">Other Deductions</div>';
+          p.otherDeds.forEach(function(d) {
+            dedsHTML += '<div class="ded-item"><span>' + d.label + '</span><span>' + fmtAmt(d.value) + '</span></div>';
+          });
+          if (p.adjustment) {
+            dedsHTML += '<div class="ded-item"><span>Other adjustments</span><span>' + fmtAmt(p.adjustment) + '</span></div>';
+          }
+          dedsHTML += '</div>';
+        }
       }
 
       let detailsHTML = '';
