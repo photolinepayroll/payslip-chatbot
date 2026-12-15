@@ -26,6 +26,16 @@ and `=.` means an empty field:
   "Other adjustments" line makes the card balance (e.g. Alisen sample: ₱833.97
   gap, cause unconfirmed with payroll). `late Deduct Amount` is informational only.
 
+### 2026-12-15 (follow-up) — Gross Pay Breakdown on the CSV-format card
+
+`buildPayslipCardV3()` shows a "Gross Pay Breakdown" block above Gross Pay:
+quantities per component (Days Worked, Overtime, Night Diff., Legal/Special
+Holiday), then Late/Undertime quantities and `Late Deduction` as a peso amount
+when `late Deduct Amount` > 0. The CSV carries counts only, not per-component
+peso amounts, so the breakdown can't split Gross into pesos without rates.
+SSS/PHIC/PAG-IBIG are grouped under "Contributions" with a subtotal; other
+deductions sit under "Other Deductions".
+
 ## 2026-06-16 — Earnings breakdown support
 
 Google Sheet started producing `Response` text with an earnings breakdown

@@ -783,13 +783,13 @@
     // Attendance fields in the V3 format (counts, not peso amounts) -> display labels
     const V3_ATTENDANCE = {
       'DAYS': 'Days Worked',
-      'OVERTIME': 'Overtime (hrs)',
-      'NIGHT DIFF.': 'Night Differential (hrs)',
-      'NIGHT DIFF. OT': 'Night Diff. OT (hrs)',
+      'OVERTIME': 'Overtime',
+      'NIGHT DIFF.': 'Night Differential',
+      'NIGHT DIFF. OT': 'Night Diff. OT',
       'LEG HOLIDAY': 'Legal Holiday',
       'SPECIALL HOL': 'Special Holiday',
-      'LATE MIN.': 'Late (min)',
-      'UNDER TIME HRS.': 'Undertime (hrs)'
+      'LATE MIN.': 'Late',
+      'UNDER TIME HRS.': 'Undertime'
     };
 
     function parsePayslipV3(raw) {
@@ -879,17 +879,27 @@
         }
       }
 
-      let detailsHTML = '';
-      if (p.attendance.length > 0 || p.lateDeduct) {
-        detailsHTML = '<div class="payslip-deductions" style="border-top:1px dashed #e0e0e0;padding-top:8px;">';
-        detailsHTML += '<div class="ded-title" style="color:#1877F2;">Pay Details</div>';
-        p.attendance.forEach(function(a) {
-          detailsHTML += '<div class="ded-item"><span>' + a.label + '</span><span style="color:#1877F2;font-weight:500;">' + fmtVal(a.value) + '</span></div>';
-        });
-        if (p.lateDeduct) {
-          detailsHTML += '<div class="ded-item"><span style="color:#e67e22;">Late Deduction (already in gross)</span><span style="color:#e74c3c;">- ' + fmtAmt(p.lateDeduct) + '</span></div>';
+      // Gross Pay Breakdown: quantity per earning component (the CSV has no per-component peso amounts),
+      // then reducers (late/undertime) with the late deduction amount when present.
+      const unitOf = { 'Days Worked': 'days', 'Overtime': 'hrs', 'Night Differential': 'hrs', 'Night Diff. OT': 'hrs',
+                       'Legal Holiday': 'hrs', 'Special Holiday': 'hrs', 'Late': 'min', 'Undertime': 'hrs' };
+      const isReducer = (label) => label === 'Late' || label === 'Undertime';
+      const qtyRow = (a, color) => '<div class="ded-item"><span' + (color ? ' style="color:' + color + ';"' : '') + '>' + a.label +
+        '</span><span style="color:' + (color || '#1877F2') + ';font-weight:500;">' + fmtVal(a.value) + ' ' + (unitOf[a.label] || '') + '</span></div>';
+      const earnRows = p.attendance.filter(function(a) { return !isReducer(a.label); });
+      const lessRows = p.attendance.filter(function(a) { return isReducer(a.label); });
+
+      let breakdownHTML = '';
+      if (earnRows.length > 0 || lessRows.length > 0 || p.lateDeduct) {
+        breakdownHTML = '<div class="payslip-deductions"><div class="ded-title" style="color:#1877F2;">Gross Pay Breakdown</div>';
+        earnRows.forEach(function(a) { breakdownHTML += qtyRow(a); });
+        if (lessRows.length > 0 || p.lateDeduct) {
+          lessRows.forEach(function(a) { breakdownHTML += qtyRow(a, '#e67e22'); });
+          if (p.lateDeduct) {
+            breakdownHTML += '<div class="ded-item"><span style="color:#e67e22;">Late Deduction</span><span style="color:#e74c3c;">- ' + fmtAmt(p.lateDeduct) + '</span></div>';
+          }
         }
-        detailsHTML += '</div>';
+        breakdownHTML += '</div>';
       }
 
       return `
@@ -898,6 +908,7 @@
             <div class="emp-name">${p.name || 'Employee'}</div>
             <div class="emp-date">📅 ${p.date || '—'}</div>
           </div>
+          ${breakdownHTML}
           <div class="payslip-body">
             <div class="payslip-row">
               <span class="label">Gross Pay</span>
@@ -912,7 +923,6 @@
               <span class="value" style="color:#e74c3c;">${fmtAmt(p.totalDed + p.adjustment)}</span>
             </div>
           </div>
-          ${detailsHTML}
           <div class="payslip-footer">
             <span class="net-label">NET PAY</span>
             <span class="net-value">${fmtAmt(p.net)}</span>

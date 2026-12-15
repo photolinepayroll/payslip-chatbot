@@ -10,7 +10,7 @@ Photoline HR Payslip Inquiry System — a single-file HTML chatbot (`index.html`
 - Local copy: `D:\payslip-chatbot` (cloned 2026-12-15, at commit `18850d4`)
 
 ## Current state
-Working tree in sync with `origin/main` (2026-12-15). The new tab-separated CSV payslip format (`Name : … Gross salary= … Net Salary=`) is live via `parsePayslipV3` / `buildPayslipCardV3` in index.html. The card groups SSS/PHIC/PAG-IBIG under "Contributions" with a subtotal, lists other deductions under "Other Deductions", and adds an "Other adjustments" line when Gross − listed deductions ≠ Net Salary. It was checked in node with the Patani and Alisen samples; it has **not** been tested with a real upload on the live page. Recent commits (newest first):
+Working tree in sync with `origin/main` (2026-12-15). The new tab-separated CSV payslip format (`Name : … Gross salary= … Net Salary=`) is live via `parsePayslipV3` / `buildPayslipCardV3` in index.html. The card groups SSS/PHIC/PAG-IBIG under "Contributions" with a subtotal, lists other deductions under "Other Deductions", and adds an "Other adjustments" line when Gross − listed deductions ≠ Net Salary. A "Gross Pay Breakdown" block above Gross Pay shows component quantities (days/hrs) and the late deduction amount when it's above zero (uncommitted as of this note). It was checked in node with the Patani and Alisen samples; it has **not** been tested with a real upload on the live page. Recent commits (newest first):
 
 - `9ca0be2` Group contributions with subtotal on new-format payslip card
 - `0a72160` Support new tab-separated "Name : … Gross salary= … Net Salary=" payslip format
