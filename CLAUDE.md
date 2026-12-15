@@ -36,5 +36,5 @@ The Google Apps Script must be redeployed (new version) whenever its code change
 - `SHEET_URL` is publicly visible in HTML source — the Apps Script is the security boundary
 - Date sorting uses `toInputDate()` to convert `MM/DD/YYYY` → `YYYY-MM-DD` before comparing
 - Excel upload skips rows where column A has no digit (header detection by content, not row index)
-- Payslip text in `Response` column is a structured string parsed client-side via regex (see `parsePayslip` and `parsePayslipNew`)
+- Payslip text in `Response` column is a structured string parsed client-side via regex (see `parsePayslip`, `parsePayslipNew`, and `parsePayslipV3` for the tab-separated `Name : … Gross salary= … Net Salary=` CSV format; see CHANGELOG.md)
 - `_pendingAcct` variable holds the account number between the two-step auth flow

@@ -179,7 +179,8 @@
           const records = [];
           rows.forEach(function(row) {
             const acct = String(row[0] || '').trim().replace(/^'/, '');
-            const response = String(row[1] || '').trim();
+            // New-format files spread fields across columns B..end; join them into one Response
+            const response = row.slice(1).map(function(c) { return String(c).trim(); }).filter(Boolean).join('\t');
             if (!acct || !/\d/.test(acct)) return; // skip header/empty rows
             if (acct && response) records.push({ 'Account No': acct, 'Response': response });
           });
@@ -373,6 +374,10 @@
     }
 
     function buildPayslipCard(raw) {
+      // Detect format: "Name :... Gross salary=... Net Salary=" (tab-separated CSV columns)
+      if (/Name\s*:/i.test(raw) && /Gross salary\s*=/i.test(raw)) {
+        return buildPayslipCardV3(raw);
+      }
       // Detect format: ALL-CAPS "EARNINGS:" section (label=value list) uses the old new-format card.
       // Mixed-case "Earnings: 9,870. +1,678.(Fr.+Ml.)=" breakdown is handled by parsePayslip below.
       if (/EARNINGS:/.test(raw)) {
@@ -495,7 +500,7 @@
     }
 
     function extractDate(response) {
-      const m = response.match(/Date:([\d/]+)/);
+      const m = response.match(/Date:([\d/]+)/) || response.match(/^\s*(\d{1,2}\/\d{1,2}\/\d{4})/);
       return m ? m[1].trim() : 'Unknown Date';
     }
 
@@ -770,6 +775,138 @@
           <div class="payslip-footer">
             <span class="net-label">NET PAY</span>
             <span class="net-value">${fmtAmt(p.salary)}</span>
+          </div>
+          <div class="system-note">*This is a system-generated message. Please do not reply.</div>
+        </div>`;
+    }
+
+    // Attendance fields in the V3 format (counts, not peso amounts) -> display labels
+    const V3_ATTENDANCE = {
+      'DAYS': 'Days Worked',
+      'OVERTIME': 'Overtime (hrs)',
+      'NIGHT DIFF.': 'Night Differential (hrs)',
+      'NIGHT DIFF. OT': 'Night Diff. OT (hrs)',
+      'LEG HOLIDAY': 'Legal Holiday',
+      'SPECIALL HOL': 'Special Holiday',
+      'LATE MIN.': 'Late (min)',
+      'UNDER TIME HRS.': 'Undertime (hrs)'
+    };
+
+    function parsePayslipV3(raw) {
+      const num = (v) => {
+        const n = parseFloat(String(v || '').replace(/,/g, '').replace(/\.$/, ''));
+        return isNaN(n) ? null : n;
+      };
+      const dateMatch = raw.match(/^\s*(\d{1,2}\/\d{1,2}\/\d{4})/) || raw.match(/Date:([\d/]+)/);
+      const date = dateMatch ? dateMatch[1] : '';
+      const nameMatch = raw.match(/Name\s*:\s*(.+?)\s*,\s*(?:\t|DAYS\s*=)/i);
+      const name = nameMatch ? nameMatch[1].trim() : '';
+
+      // Split into "before CONTRIBUTION(", "inside (...)", "after )" so deductions are bucketed by position
+      const contribMatch = raw.match(/CONTRIBUTION\s*\(([^)]*)\)/i);
+      const contribText = contribMatch ? contribMatch[1] : '';
+      const afterText = contribMatch ? raw.slice(contribMatch.index + contribMatch[0].length) : '';
+      const headText = contribMatch ? raw.slice(0, contribMatch.index) : raw;
+
+      const pairs = (text) => {
+        const out = [];
+        const re = /([A-Za-z][^=,\t()]*?)\s*=\s*([\d,]*\.?\d*)/g;
+        let m;
+        while ((m = re.exec(text)) !== null) out.push({ label: m[1].trim(), value: num(m[2]) });
+        return out;
+      };
+
+      const attendance = [];
+      let gross = null, lateDeduct = null;
+      pairs(headText).forEach(function(p) {
+        const key = p.label.toUpperCase();
+        if (V3_ATTENDANCE[key]) {
+          if (p.value) attendance.push({ label: V3_ATTENDANCE[key], value: p.value });
+        } else if (/^gross salary$/i.test(p.label)) {
+          gross = p.value;
+        } else if (/^late deduct amount$/i.test(p.label)) {
+          lateDeduct = p.value;
+        }
+      });
+
+      const contributions = pairs(contribText).filter(function(p) { return p.value; });
+      let net = null;
+      const otherDeds = [];
+      pairs(afterText).forEach(function(p) {
+        if (/^net salary$/i.test(p.label)) net = p.value;
+        else if (p.value) otherDeds.push(p);
+      });
+
+      const totalDed = contributions.concat(otherDeds).reduce(function(s, d) { return s + d.value; }, 0);
+      // Gap between listed deductions and the official net (e.g. unlisted deductions)
+      let adjustment = 0;
+      if (gross !== null && net !== null) {
+        const diff = Math.round((gross - totalDed - net) * 100) / 100;
+        if (Math.abs(diff) > 1) adjustment = diff;
+      }
+      if (net === null && gross !== null) net = gross - totalDed;
+
+      return { date, name, gross, net, attendance, lateDeduct, contributions, otherDeds, totalDed, adjustment };
+    }
+
+    function buildPayslipCardV3(raw) {
+      const p = parsePayslipV3(raw);
+      const fmtAmt = (n) => (n === null || n === undefined) ? '—'
+        : '₱' + n.toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2});
+      const fmtVal = (n) => Number.isInteger(n) ? n.toString() : n.toLocaleString('en-PH', {maximumFractionDigits:2});
+
+      let dedsHTML = '';
+      if (p.contributions.length > 0 || p.otherDeds.length > 0 || p.adjustment) {
+        dedsHTML = '<div class="payslip-deductions"><div class="ded-title">Deductions</div>';
+        p.contributions.forEach(function(d) {
+          dedsHTML += '<div class="ded-item"><span>' + d.label + ' (Contribution)</span><span>' + fmtAmt(d.value) + '</span></div>';
+        });
+        p.otherDeds.forEach(function(d) {
+          dedsHTML += '<div class="ded-item"><span>' + d.label + '</span><span>' + fmtAmt(d.value) + '</span></div>';
+        });
+        if (p.adjustment) {
+          dedsHTML += '<div class="ded-item"><span>Other adjustments</span><span>' + fmtAmt(p.adjustment) + '</span></div>';
+        }
+        dedsHTML += '</div>';
+      }
+
+      let detailsHTML = '';
+      if (p.attendance.length > 0 || p.lateDeduct) {
+        detailsHTML = '<div class="payslip-deductions" style="border-top:1px dashed #e0e0e0;padding-top:8px;">';
+        detailsHTML += '<div class="ded-title" style="color:#1877F2;">Pay Details</div>';
+        p.attendance.forEach(function(a) {
+          detailsHTML += '<div class="ded-item"><span>' + a.label + '</span><span style="color:#1877F2;font-weight:500;">' + fmtVal(a.value) + '</span></div>';
+        });
+        if (p.lateDeduct) {
+          detailsHTML += '<div class="ded-item"><span style="color:#e67e22;">Late Deduction (already in gross)</span><span style="color:#e74c3c;">- ' + fmtAmt(p.lateDeduct) + '</span></div>';
+        }
+        detailsHTML += '</div>';
+      }
+
+      return `
+        <div class="payslip-card">
+          <div class="payslip-header">
+            <div class="emp-name">${p.name || 'Employee'}</div>
+            <div class="emp-date">📅 ${p.date || '—'}</div>
+          </div>
+          <div class="payslip-body">
+            <div class="payslip-row">
+              <span class="label">Gross Pay</span>
+              <span class="value">${fmtAmt(p.gross)}</span>
+            </div>
+            <hr class="payslip-divider">
+          </div>
+          ${dedsHTML}
+          <div class="payslip-body" style="padding-top:0">
+            <div class="payslip-row">
+              <span class="label">Total Deductions</span>
+              <span class="value" style="color:#e74c3c;">${fmtAmt(p.totalDed + p.adjustment)}</span>
+            </div>
+          </div>
+          ${detailsHTML}
+          <div class="payslip-footer">
+            <span class="net-label">NET PAY</span>
+            <span class="net-value">${fmtAmt(p.net)}</span>
           </div>
           <div class="system-note">*This is a system-generated message. Please do not reply.</div>
         </div>`;
