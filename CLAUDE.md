@@ -37,4 +37,7 @@ The Google Apps Script must be redeployed (new version) whenever its code change
 - Date sorting uses `toInputDate()` to convert `MM/DD/YYYY` → `YYYY-MM-DD` before comparing
 - Excel upload skips rows where column A has no digit (header detection by content, not row index)
 - Payslip text in `Response` column is a structured string parsed client-side via regex (see `parsePayslip`, `parsePayslipNew`, and `parsePayslipV3` for the tab-separated `Name : … Gross salary= … Net Salary=` CSV format; see CHANGELOG.md)
+- Excel/CSV upload joins columns B..end (tab-separated) into `Response`, so both 2-column and one-field-per-column files work
+- `extractDate()` accepts either `Date:MM/DD/YYYY` or a bare leading `MM/DD/YYYY` (new CSV format)
+- `buildPayslipCard()` picks the card by format: `Name :` + `Gross salary=` → `buildPayslipCardV3`; ALL-CAPS `EARNINGS:` → `buildPayslipCardNew`; otherwise the old-format card
 - `_pendingAcct` variable holds the account number between the two-step auth flow
