@@ -10,8 +10,10 @@ Photoline HR Payslip Inquiry System — a single-file HTML chatbot (`index.html`
 - Local copy: `D:\payslip-chatbot` (cloned 2026-12-15, at commit `18850d4`)
 
 ## Current state
-Working tree in sync with `origin/main` (2026-12-15). The new tab-separated CSV payslip format (`Name : … Gross salary= … Net Salary=`) is live via `parsePayslipV3` / `buildPayslipCardV3` in index.html. The card groups SSS/PHIC/PAG-IBIG under "Contributions" with a subtotal, lists other deductions under "Other Deductions", and adds an "Other adjustments" line when Gross − listed deductions ≠ Net Salary. A "Gross Pay Breakdown" block above Gross Pay shows component quantities (days/hrs) and the late deduction amount when it's above zero (uncommitted as of this note). It was checked in node with the Patani and Alisen samples; it has **not** been tested with a real upload on the live page. Recent commits (newest first):
+Working tree in sync with `origin/main`. The tab-separated CSV payslip format (`Name : … Gross salary= … Net Salary=`) is live via `parsePayslipV3` / `buildPayslipCardV3` in index.html. The card groups SSS/PHIC/PAG-IBIG under "Contributions" with a subtotal, lists other deductions under "Other Deductions", and adds an "Other adjustments" line when Gross − listed deductions ≠ Net Salary. A "Gross Pay Breakdown" block above Gross Pay shows component quantities (days/hrs/min) and the Late/Undertime deduction amounts when above zero. As of the 2026-12-29 format change, Undertime is read in minutes (`UNDER TIME Minutes`, like Late) with its own `UT Deduct` field, and a trailing `ALLOWANCE(...)` block is parsed out separately and shown as its own "NET ALLOWANCE" line below "NET SALARY" (not combined into one total — payroll pays it separately). Checked in node against the Baloca (new) and Alisen/Patani-style (older) samples; it has **not** been tested with a real upload on the live page. Recent commits (newest first):
 
+- `f9b6632` Add Gross Pay Breakdown block to new-format payslip card
+- `5a67148` Update resume.md and CLAUDE.md for new CSV payslip format
 - `9ca0be2` Group contributions with subtotal on new-format payslip card
 - `0a72160` Support new tab-separated "Name : … Gross salary= … Net Salary=" payslip format
 - `18850d4` Exclude bare "M Free"/"M Late" fragments from the Deductions list
@@ -20,6 +22,8 @@ Working tree in sync with `origin/main` (2026-12-15). The new tab-separated CSV 
 - `0d08d3e` Fix earnings breakdown regex to handle decimal centavos
 - `57e728d`, `8c3bd1b`, `5cbde72`, `6497f94` In-app browser gate (Taglish copy, always shown in in-app browsers)
 - `b08f242`, `fd458b0`, `c653abd` Web manifest and icons for Add to Home Screen
+
+Not yet committed: Undertime-in-minutes/`UT Deduct` + separate Allowance block support (2026-12-29 format change), see CHANGELOG.md.
 
 Specs and plans for the homescreen shortcut and in-app browser gate are in `docs/superpowers/`.
 
@@ -35,3 +39,4 @@ Specs and plans for the homescreen shortcut and in-app browser gate are in `docs
 ## Open items
 - Test one real CSV upload on the live page, then look the account up by account no + last name. This confirms the column layout (account no in column A, date in column B) and that the Apps Script's last-name check passes.
 - Ask payroll what the ₱833.97 gap is in the Alisen sample (listed deductions ₱4,918.81 vs Gross − Net ₱5,752.78); until then it shows as "Other adjustments".
+- Test the 2026-12-29 format on the live page once payroll uploads a file with it: confirm Undertime shows in minutes with a deduction amount, and that the Allowance section renders correctly below NET SALARY.

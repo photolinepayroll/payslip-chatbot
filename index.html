@@ -782,14 +782,15 @@
 
     // Attendance fields in the V3 format (counts, not peso amounts) -> display labels
     const V3_ATTENDANCE = {
-      'DAYS': 'Days Worked',
-      'OVERTIME': 'Overtime',
-      'NIGHT DIFF.': 'Night Differential',
-      'NIGHT DIFF. OT': 'Night Diff. OT',
-      'LEG HOLIDAY': 'Legal Holiday',
-      'SPECIALL HOL': 'Special Holiday',
-      'LATE MIN.': 'Late',
-      'UNDER TIME HRS.': 'Undertime'
+      'DAYS': { label: 'Days Worked', unit: 'days' },
+      'OVERTIME': { label: 'Overtime', unit: 'hrs' },
+      'NIGHT DIFF.': { label: 'Night Differential', unit: 'hrs' },
+      'NIGHT DIFF. OT': { label: 'Night Diff. OT', unit: 'hrs' },
+      'LEG HOLIDAY': { label: 'Legal Holiday', unit: 'hrs' },
+      'SPECIALL HOL': { label: 'Special Holiday', unit: 'hrs' },
+      'LATE MIN.': { label: 'Late', unit: 'min' },
+      'UNDER TIME HRS.': { label: 'Undertime', unit: 'hrs' },     // older files
+      'UNDER TIME MINUTES': { label: 'Undertime', unit: 'min' }   // 12/29/2026 format
     };
 
     function parsePayslipV3(raw) {
@@ -803,6 +804,25 @@
       const name = nameMatch ? nameMatch[1].trim() : '';
 
       // Split into "before CONTRIBUTION(", "inside (...)", "after )" so deductions are bucketed by position
+      // Allowance block ("ALLOWANCE( AMT:1600-less 8 Days: 426.67=1173.33") is paid separately from salary:
+      // cut it off first so pairs() never reads it as a deduction.
+      let allowance = null;
+      const allowIdx = raw.search(/ALLOWANCE\s*\(/i);
+      if (allowIdx >= 0) {
+        const allowText = raw.slice(allowIdx);
+        raw = raw.slice(0, allowIdx);
+        const baseM = allowText.match(/AMT\s*:\s*([\d,]*\.?\d+)/i);
+        const lessM = allowText.match(/less\s+(\d+(?:\.\d+)?)\s*Days?\s*:\s*([\d,]*\.?\d+)/i);
+        const netM = allowText.match(/=\s*([\d,]*\.?\d+)[^=]*$/);
+        const base = baseM ? num(baseM[1]) : null;
+        const lessDays = lessM ? num(lessM[1]) : null;
+        const lessAmt = lessM ? num(lessM[2]) : null;
+        let aNet = netM ? num(netM[1]) : null;
+        if (aNet === null && base !== null) aNet = base - (lessAmt || 0);
+        if (aNet !== null) aNet = Math.round(aNet * 100) / 100;
+        if (base !== null || aNet !== null) allowance = { base, lessDays, lessAmt, net: aNet };
+      }
+
       const contribMatch = raw.match(/CONTRIBUTION\s*\(([^)]*)\)/i);
       const contribText = contribMatch ? contribMatch[1] : '';
       const afterText = contribMatch ? raw.slice(contribMatch.index + contribMatch[0].length) : '';
@@ -817,15 +837,17 @@
       };
 
       const attendance = [];
-      let gross = null, lateDeduct = null;
+      let gross = null, lateDeduct = null, utDeduct = null;
       pairs(headText).forEach(function(p) {
-        const key = p.label.toUpperCase();
+        const key = p.label.toUpperCase().replace(/\s+/g, ' ');
         if (V3_ATTENDANCE[key]) {
-          if (p.value) attendance.push({ label: V3_ATTENDANCE[key], value: p.value });
+          if (p.value) attendance.push({ label: V3_ATTENDANCE[key].label, unit: V3_ATTENDANCE[key].unit, value: p.value });
         } else if (/^gross salary$/i.test(p.label)) {
           gross = p.value;
-        } else if (/^late deduct amount$/i.test(p.label)) {
+        } else if (/^late deduct( amount)?$/i.test(p.label)) {
           lateDeduct = p.value;
+        } else if (/^(ut|under\s*time) deduct( amount)?$/i.test(p.label)) {
+          utDeduct = p.value;
         }
       });
 
@@ -846,7 +868,7 @@
       }
       if (net === null && gross !== null) net = gross - totalDed;
 
-      return { date, name, gross, net, attendance, lateDeduct, contributions, otherDeds, totalDed, adjustment };
+      return { date, name, gross, net, attendance, lateDeduct, utDeduct, contributions, otherDeds, totalDed, adjustment, allowance };
     }
 
     function buildPayslipCardV3(raw) {
@@ -880,26 +902,43 @@
       }
 
       // Gross Pay Breakdown: quantity per earning component (the CSV has no per-component peso amounts),
-      // then reducers (late/undertime) with the late deduction amount when present.
-      const unitOf = { 'Days Worked': 'days', 'Overtime': 'hrs', 'Night Differential': 'hrs', 'Night Diff. OT': 'hrs',
-                       'Legal Holiday': 'hrs', 'Special Holiday': 'hrs', 'Late': 'min', 'Undertime': 'hrs' };
+      // then reducers (late/undertime) with their deduction amounts when present.
       const isReducer = (label) => label === 'Late' || label === 'Undertime';
       const qtyRow = (a, color) => '<div class="ded-item"><span' + (color ? ' style="color:' + color + ';"' : '') + '>' + a.label +
-        '</span><span style="color:' + (color || '#1877F2') + ';font-weight:500;">' + fmtVal(a.value) + ' ' + (unitOf[a.label] || '') + '</span></div>';
+        '</span><span style="color:' + (color || '#1877F2') + ';font-weight:500;">' + fmtVal(a.value) + ' ' + (a.unit || '') + '</span></div>';
       const earnRows = p.attendance.filter(function(a) { return !isReducer(a.label); });
       const lessRows = p.attendance.filter(function(a) { return isReducer(a.label); });
 
       let breakdownHTML = '';
-      if (earnRows.length > 0 || lessRows.length > 0 || p.lateDeduct) {
+      if (earnRows.length > 0 || lessRows.length > 0 || p.lateDeduct || p.utDeduct) {
         breakdownHTML = '<div class="payslip-deductions"><div class="ded-title" style="color:#1877F2;">Gross Pay Breakdown</div>';
         earnRows.forEach(function(a) { breakdownHTML += qtyRow(a); });
-        if (lessRows.length > 0 || p.lateDeduct) {
+        if (lessRows.length > 0 || p.lateDeduct || p.utDeduct) {
           lessRows.forEach(function(a) { breakdownHTML += qtyRow(a, '#e67e22'); });
           if (p.lateDeduct) {
             breakdownHTML += '<div class="ded-item"><span style="color:#e67e22;">Late Deduction</span><span style="color:#e74c3c;">- ' + fmtAmt(p.lateDeduct) + '</span></div>';
           }
+          if (p.utDeduct) {
+            breakdownHTML += '<div class="ded-item"><span style="color:#e67e22;">Undertime Deduction</span><span style="color:#e74c3c;">- ' + fmtAmt(p.utDeduct) + '</span></div>';
+          }
         }
         breakdownHTML += '</div>';
+      }
+
+      let allowanceHTML = '';
+      if (p.allowance) {
+        const a = p.allowance;
+        allowanceHTML += '<div class="payslip-deductions"><div class="ded-title">Allowance</div>';
+        if (a.base !== null) {
+          allowanceHTML += '<div class="ded-item"><span>Allowance</span><span>' + fmtAmt(a.base) + '</span></div>';
+        }
+        if (a.lessAmt) {
+          allowanceHTML += '<div class="ded-item"><span>Less ' + (a.lessDays !== null ? a.lessDays : '') + ' Day' + (a.lessDays === 1 ? '' : 's') + '</span><span style="color:#e74c3c;">- ' + fmtAmt(a.lessAmt) + '</span></div>';
+        }
+        allowanceHTML += '</div>';
+        allowanceHTML += '<div class="payslip-footer">' +
+          '<span class="net-label">NET ALLOWANCE</span>' +
+          '<span class="net-value">' + fmtAmt(a.net) + '</span></div>';
       }
 
       return `
@@ -924,9 +963,10 @@
             </div>
           </div>
           <div class="payslip-footer">
-            <span class="net-label">NET PAY</span>
+            <span class="net-label">NET SALARY</span>
             <span class="net-value">${fmtAmt(p.net)}</span>
           </div>
+          ${allowanceHTML}
           <div class="system-note">*This is a system-generated message. Please do not reply.</div>
         </div>`;
     }

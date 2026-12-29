@@ -40,4 +40,6 @@ The Google Apps Script must be redeployed (new version) whenever its code change
 - Excel/CSV upload joins columns B..end (tab-separated) into `Response`, so both 2-column and one-field-per-column files work
 - `extractDate()` accepts either `Date:MM/DD/YYYY` or a bare leading `MM/DD/YYYY` (new CSV format)
 - `buildPayslipCard()` picks the card by format: `Name :` + `Gross salary=` → `buildPayslipCardV3`; ALL-CAPS `EARNINGS:` → `buildPayslipCardNew`; otherwise the old-format card
+- `parsePayslipV3` cuts off a trailing `ALLOWANCE( AMT:<base>-less <N> Days: <amount>=<net> )` block *before* bucketing deductions, so it isn't misread as an "Other Deduction"; it's returned as `allowance: { base, lessDays, lessAmt, net }` and shown separately ("NET ALLOWANCE") from the "NET SALARY" footer — payroll pays it as a separate amount, not combined into one total
+- `V3_ATTENDANCE` entries carry `{ label, unit }` (`days`/`hrs`/`min`); Late and Undertime are both reported in minutes in the current format (`LATE MIN.`, `UNDER TIME Minutes`), each with its own peso deduction field (`late Deduct Amount`, `UT Deduct`)
 - `_pendingAcct` variable holds the account number between the two-step auth flow

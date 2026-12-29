@@ -36,6 +36,29 @@ peso amounts, so the breakdown can't split Gross into pesos without rates.
 SSS/PHIC/PAG-IBIG are grouped under "Contributions" with a subtotal; other
 deductions sit under "Other Deductions".
 
+## 2026-12-29 — Undertime in minutes, UT Deduct, and a separate Allowance block
+
+Payroll's CSV format changed again:
+
+```
+12/29/2026 Name :Baloca, Meabill Dellava,DAYS=4,OVERTIME=5.5,Night DIFF.=0,Night DIFF. OT=0,LEG HOLIDAY=0,SPECIALL HOL=0,LATE MIN.=22,UNDER TIME Minutes=0,late Deduct Amount=25.21,UT Deduct=.,Gross salary=2,647.45,DEDUCTIONS : CONTRIBUTION(SSS=125.,PHIC=54.37,PAG-IBIG=84.89,)SSS Loan DED.=.,VALE=.,ST PETER=.,HDMF LOAN DED.=.,OTHERS=.,CASH ADVANCE=.,Net Salary=2,383.19 ALLOWANCE( AMT:1600-less 8 Days: 426.67=1173.33333333333
+```
+
+**Changes to `parsePayslipV3()` / `buildPayslipCardV3()`:**
+- Undertime is now reported in **minutes** (`UNDER TIME Minutes`) with its own
+  peso deduction, `UT Deduct`. The older `UNDER TIME HRS.` field (hours, no
+  separate deduction) is still recognized for older files. `V3_ATTENDANCE`
+  entries now carry a `unit` (`days`/`hrs`/`min`) instead of a hardcoded map,
+  so Late and the new Undertime field both read as minutes.
+- A trailing **ALLOWANCE( AMT:<base>-less <N> Days: <amount>=<net> )** block is
+  parsed separately from salary — before the salary deductions are bucketed,
+  so it isn't mistaken for an "Other Deduction" or thrown into the adjustment
+  math. It's returned as `allowance: { base, lessDays, lessAmt, net }`.
+- The card's salary footer label changed from "NET PAY" to "**NET SALARY**".
+  When an allowance block is present, a separate "Allowance" section and a
+  "**NET ALLOWANCE**" footer are appended below it — shown on its own, not
+  combined into one total, since payroll pays it separately from salary.
+
 ## 2026-06-16 — Earnings breakdown support
 
 Google Sheet started producing `Response` text with an earnings breakdown
