@@ -100,3 +100,7 @@ is a superset of the old one.
 - Apps Script code for this is `docs/apps-script-status.gs` (wiring steps in its header). It must be pasted in and redeployed as a new version.
 - Employee flow: step 1 calls `?action=checkStatus&acct=`; an inactive account gets "Your account is deactivated. Please contact HR." and is never asked for a last name (fails open if the check errors). The `?acct=&lastname=` lookup also returns `{status:'inactive'}` (server-side enforcement).
 - Admin password is re-entered for every deactivate/reactivate and once per bulk batch; the upload POST sends the session password for the server to re-verify.
+
+### 2026-12-31 (follow-up) — Export employees to Excel
+
+Employees tab has an "Export all employees (Excel)" button. It calls `?action=listEmployees&password=` (new, in `docs/apps-script-status.gs`) and downloads `employees-YYYY-MM-DD.xlsx` with columns Account No, Name, Status (sorted by name). Delete the rows you want to keep active and upload the file in Bulk Deactivate (column A is read; header skipped). Requires pasting the updated `Status.gs` and redeploying.

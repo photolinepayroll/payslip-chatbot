@@ -245,3 +245,29 @@ test('payslip upload sends the admin password and accepts .txt', async () => {
     await browser.close();
   }
 });
+
+test('export employees builds an Excel sheet with Account No / Name / Status', async () => {
+  const handler = c => okPassword(c) || (c.params.action === 'listEmployees'
+    ? { status: 'ok', employees: [{ acct: '11112222', name: 'Patani, Jude', state: 'Active' }, { acct: '33334444', name: 'Alisen, M', state: 'Inactive' }] }
+    : { status: 'ok', results: [], inactive: [] });
+  const { browser, page, calls } = await openPage(handler);
+  try {
+    await page.evaluate(() => {
+      window.__x = {};
+      window.XLSX = {
+        utils: { aoa_to_sheet: a => { window.__x.aoa = a; return {}; }, book_new: () => ({}), book_append_sheet: () => {} },
+        writeFile: (wb, name) => { window.__x.name = name; }
+      };
+    });
+    await adminLogin(page);
+    await page.click('[data-tab="employees"]');
+    await page.click('.admin-export');
+    await page.waitForFunction(() => /Exported 2 employees/.test(document.getElementById('empMsg').textContent), null, { timeout: 5000 });
+    const x = await page.evaluate(() => window.__x);
+    assert.deepStrictEqual(x.aoa, [['Account No', 'Name', 'Status'], ['11112222', 'Patani, Jude', 'Active'], ['33334444', 'Alisen, M', 'Inactive']]);
+    assert.match(x.name, /^employees-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    assert.strictEqual(calls.find(c => c.params.action === 'listEmployees').params.password, 'good');
+  } finally {
+    await browser.close();
+  }
+});

@@ -155,3 +155,15 @@ test('ADMIN_PASSWORD constant from Code.gs is used when present', () => {
   assert.strictEqual(ctx.checkAdminPassword_('fromCode'), true);
   assert.strictEqual(ctx.checkAdminPassword_('secret'), false);
 });
+
+test('listEmployees needs the password, returns one row per account sorted by name with status', () => {
+  const { ctx } = load(true);
+  assert.strictEqual(ctx.handleStatusGet_({ parameter: { action: 'listEmployees', password: 'x' } }).status, 'wrongpassword');
+  ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '33334444', status: 'Inactive' });
+  const r = ctx.handleStatusGet_({ parameter: { action: 'listEmployees', password: 'secret' } });
+  assert.strictEqual(r.status, 'ok');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.employees)), [
+    { acct: '33334444', name: 'ALISEN, MARIA', state: 'Inactive' },
+    { acct: '11112222', name: 'Patani, Jude Hitalia', state: 'Active' }
+  ]);
+});

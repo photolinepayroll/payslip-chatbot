@@ -144,10 +144,28 @@ function adminList_(q) {
   return { status: 'ok', results: results, inactive: inactive };
 }
 
+// Every employee (one row per account) with name and status, sorted by name. For the Excel export.
+function listEmployees_() {
+  var statuses = readStatus_(), dir = directory_();
+  var list = Object.keys(dir).map(function (a) {
+    var st = statuses[a];
+    return { acct: a, name: dir[a], state: (st && st.status.toLowerCase() === 'inactive') ? 'Inactive' : 'Active' };
+  });
+  list.sort(function (x, y) {
+    var nx = (x.name || '\uffff').toLowerCase(), ny = (y.name || '\uffff').toLowerCase();
+    return nx < ny ? -1 : (nx > ny ? 1 : 0);
+  });
+  return { status: 'ok', employees: list };
+}
+
 function handleStatusGet_(e) {
   var p = e.parameter || {};
   if (p.action === 'checkStatus') {
     return { status: 'ok', state: isInactive_(p.acct) ? 'inactive' : 'active' };
+  }
+  if (p.action === 'listEmployees') {
+    if (!checkAdminPassword_(p.password)) return { status: 'wrongpassword', message: 'Wrong password' };
+    return listEmployees_();
   }
   if (p.action === 'getStatus') {
     if (!checkAdminPassword_(p.password)) return { status: 'wrongpassword', message: 'Wrong password' };
