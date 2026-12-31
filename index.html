@@ -244,6 +244,69 @@
       document.getElementById('uploadArea').classList.remove('unlocked');
     }
 
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function askAdminPassword(message) {
+      return new Promise(function(resolve) {
+        const m = document.getElementById('pwModal');
+        const inp = document.getElementById('pwModalInput');
+        const ok = document.getElementById('pwModalOk');
+        const cancel = document.getElementById('pwModalCancel');
+        function done(v) { m.style.display = 'none'; ok.onclick = cancel.onclick = inp.onkeydown = null; resolve(v); }
+        document.getElementById('pwModalMsg').textContent = message;
+        inp.value = '';
+        m.style.display = 'flex';
+        inp.focus();
+        ok.onclick = function() { done(inp.value || null); };
+        cancel.onclick = function() { done(null); };
+        inp.onkeydown = function(e) { if (e.key === 'Enter') ok.onclick(); if (e.key === 'Escape') cancel.onclick(); };
+      });
+    }
+
+    function adminPost(payload) {
+      return fetch(SHEET_URL, { method: 'POST', body: JSON.stringify(payload) }).then(function(r) { return r.json(); });
+    }
+
+    function empRow(e) {
+      const inactive = e.state === 'Inactive';
+      return '<div class="emp-row">' +
+        '<span class="emp-name">' + esc(e.acct) + (e.name ? ' — ' + esc(e.name) : '') + '</span>' +
+        '<span class="emp-state ' + (inactive ? 'inactive' : 'active') + '">' + (inactive ? 'Inactive' : 'Active') + '</span>' +
+        '<button data-acct="' + esc(e.acct) + '" data-name="' + esc(e.name) + '" data-next="' + (inactive ? 'Active' : 'Inactive') + '">' +
+        (inactive ? 'Reactivate' : 'Deactivate') + '</button></div>';
+    }
+
+    function searchEmployees() {
+      const q = document.getElementById('empQuery').value.trim();
+      fetch(SHEET_URL + '?action=getStatus&password=' + encodeURIComponent(_adminPw) + '&q=' + encodeURIComponent(q))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          if (d.status !== 'ok') { document.getElementById('empMsg').textContent = '⚠️ ' + (d.message || 'Error'); return; }
+          document.getElementById('empResults').innerHTML = d.results.map(empRow).join('') || (q ? '<div class="admin-note">No match.</div>' : '');
+          document.getElementById('empInactive').innerHTML =
+            d.inactive.map(function(e) { return empRow({ acct: e.acct, name: e.name, state: 'Inactive' }); }).join('') || '<div class="admin-note">None.</div>';
+        })
+        .catch(function() { document.getElementById('empMsg').textContent = '⚠️ Cannot connect.'; });
+    }
+
+    document.getElementById('pane-employees').addEventListener('click', function(ev) {
+      const b = ev.target.closest('button[data-acct]');
+      if (!b) return;
+      const acct = b.getAttribute('data-acct'), name = b.getAttribute('data-name'), next = b.getAttribute('data-next');
+      const verb = next === 'Inactive' ? 'Deactivate' : 'Reactivate';
+      askAdminPassword(verb + ' ' + acct + (name ? ' (' + name + ')' : '') + '? Enter the admin password to confirm.').then(function(pw) {
+        if (!pw) return;
+        return adminPost({ action: 'setStatus', password: pw, acct: acct, status: next }).then(function(d) {
+          document.getElementById('empMsg').textContent = d.status === 'ok' ? '✅ ' + acct + ' is now ' + next + '.' : '⚠️ ' + (d.message || 'Error');
+          if (d.status === 'ok') searchEmployees();
+        });
+      }).catch(function() { document.getElementById('empMsg').textContent = '⚠️ Cannot connect.'; });
+    });
+
     document.getElementById('xlfile').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -1095,7 +1158,6 @@
           addBotMsg('⚠️ Cannot connect to the database. Please check your internet connection.');
         });
     }
-    function searchEmployees() {}
   </script>
 </body>
 </html>

@@ -36,3 +36,67 @@ test('admin tabs switch panes', async () => {
   assert.strictEqual(await page.isVisible('#pane-bulk'), true);
   await browser.close();
 });
+
+test('employees tab: search, deactivate asks the password every time, sends it to the server', async () => {
+  let inactive = [];
+  const handler = c => {
+    const pw = okPassword(c);
+    if (pw) return pw;
+    if (c.params.action === 'getStatus') {
+      return { status: 'ok', results: c.params.q ? [{ acct: '11112222', name: 'Patani, Jude', state: inactive.length ? 'Inactive' : 'Active' }] : [], inactive };
+    }
+    if (c.body && c.body.action === 'setStatus') {
+      if (c.body.password !== 'good') return { status: 'wrongpassword', message: 'Wrong password' };
+      inactive = c.body.status === 'Inactive' ? [{ acct: '11112222', name: 'Patani, Jude', updated: '' }] : [];
+      return { status: 'ok' };
+    }
+    return {};
+  };
+  const { browser, page, calls } = await openPage(handler);
+  try {
+    await adminLogin(page);
+    await page.click('[data-tab="employees"]');
+    await page.fill('#empQuery', 'patani');
+    await page.click('#pane-employees .password-row button');
+    await page.waitForSelector('#empResults .emp-row');
+    assert.match(await page.textContent('#empResults'), /Patani, Jude/);
+
+    await page.click('#empResults button');            // Deactivate
+    await page.waitForSelector('#pwModal', { state: 'visible' });
+    await page.fill('#pwModalInput', 'wrong');
+    await page.click('#pwModalOk');
+    await page.waitForFunction(() => /Wrong password/.test(document.getElementById('empMsg').textContent));
+
+    await page.click('#empResults button');            // asks again
+    await page.waitForSelector('#pwModal', { state: 'visible' });
+    await page.fill('#pwModalInput', 'good');
+    await page.click('#pwModalOk');
+    await page.waitForSelector('#empInactive .emp-row');
+    assert.match(await page.textContent('#empInactive'), /11112222/);
+    const posts = calls.filter(c => c.body && c.body.action === 'setStatus');
+    assert.strictEqual(posts.length, 2);
+    assert.strictEqual(posts[1].body.status, 'Inactive');
+
+    await page.click('#empInactive button');           // Reactivate, password again
+    await page.waitForSelector('#pwModal', { state: 'visible' });
+    await page.click('#pwModalCancel');
+    assert.strictEqual(calls.filter(c => c.body && c.body.action === 'setStatus').length, 2); // cancel sends nothing
+  } finally {
+    await browser.close();
+  }
+});
+
+test('employees tab escapes names from the sheet', async () => {
+  const handler = c => okPassword(c) || { status: 'ok', results: [{ acct: '1', name: '<img src=x onerror=window.__x=1>', state: 'Active' }], inactive: [] };
+  const { browser, page } = await openPage(handler);
+  try {
+    await adminLogin(page);
+    await page.click('[data-tab="employees"]');
+    await page.fill('#empQuery', 'x');
+    await page.click('#pane-employees .password-row button');
+    await page.waitForSelector('#empResults .emp-row');
+    assert.strictEqual(await page.evaluate(() => window.__x), undefined);
+  } finally {
+    await browser.close();
+  }
+});
