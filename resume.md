@@ -23,7 +23,9 @@ Working tree in sync with `origin/main`. The tab-separated CSV payslip format (`
 - `57e728d`, `8c3bd1b`, `5cbde72`, `6497f94` In-app browser gate (Taglish copy, always shown in in-app browsers)
 - `b08f242`, `fd458b0`, `c653abd` Web manifest and icons for Add to Home Screen
 
-Not yet committed: Undertime-in-minutes/`UT Deduct` + separate Allowance block support (2026-12-29 format change), see CHANGELOG.md.
+`9896a44` (Undertime in minutes / `UT Deduct` / separate Allowance block, 2026-12-29 format) is committed.
+
+**Admin panel + employee deactivation (2026-12-31, branch `claude/dreamy-volta-agk7jh`, not yet merged to `main`):** tabbed admin panel (Upload incl. `.txt` / Employees / Bulk Deactivate), `Status` tab in the Sheet, employee step-1 `checkStatus` block. Spec and plan are in `docs/superpowers/specs|plans/2026-12-31-admin-access-deactivate*`. Front end is done and tested (`node --test tests/*.test.js`, 17 passing); the Apps Script side is `docs/apps-script-status.gs` and is **not deployed yet**.
 
 Specs and plans for the homescreen shortcut and in-app browser gate are in `docs/superpowers/`.
 
@@ -40,3 +42,6 @@ Specs and plans for the homescreen shortcut and in-app browser gate are in `docs
 - Test one real CSV upload on the live page, then look the account up by account no + last name. This confirms the column layout (account no in column A, date in column B) and that the Apps Script's last-name check passes.
 - Ask payroll what the ₱833.97 gap is in the Alisen sample (listed deductions ₱4,918.81 vs Gross − Net ₱5,752.78); until then it shows as "Other adjustments".
 - Test the 2026-12-29 format on the live page once payroll uploads a file with it: confirm Undertime shows in minutes with a deduction amount, and that the Allowance section renders correctly below NET SALARY.
+- Paste `docs/apps-script-status.gs` into the Apps Script (follow its header), set Script Property `ADMIN_PASSWORD`, redeploy a new version. Deploy order: publish this front end first (the extra `password` field is ignored by the old script), then redeploy the script.
+- After redeploy, on the live page: deactivate one test account and confirm the employee sees "Your account is deactivated…", then reactivate it; run one bulk deactivate including a not-found number; confirm a payslip upload still works (`.xlsx`, `.csv` and tab-separated `.txt`).
+- Assumptions in the new Apps Script: payslip data on the first sheet tab (col A account no, col B Response); admin password in Script Property `ADMIN_PASSWORD`.

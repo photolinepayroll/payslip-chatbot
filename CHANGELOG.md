@@ -91,3 +91,12 @@ rows are skipped and the card looks the same as before.
 Existing fields (`SALARY:`, `GROSS:`, `LESS:` deductions, `Total Less=`,
 `TOTAL PAY:`, name/date extraction) required no changes — the new format
 is a superset of the old one.
+
+## 2026-12-31 — Admin panel and employee deactivation
+
+- Admin toggle now opens a tabbed panel: Upload Payslips (moved here; now also accepts `.txt`), Employees (search, Deactivate/Reactivate), Bulk Deactivate (paste or upload account numbers; dry-run preview, then confirm).
+- `.txt` payslip uploads are split on tabs by a dedicated path in the upload handler (SheetJS would split `.txt` on commas and break `Name :Patani, Jude,`). `.xlsx`/`.csv` still go through SheetJS.
+- Deactivation state lives in a `Status` tab of the Sheet (`Account No`, `Status`, `Updated`); absent = Active, no tab = everyone Active.
+- Apps Script code for this is `docs/apps-script-status.gs` (wiring steps in its header). It must be pasted in and redeployed as a new version.
+- Employee flow: step 1 calls `?action=checkStatus&acct=`; an inactive account gets "Your account is deactivated. Please contact HR." and is never asked for a last name (fails open if the check errors). The `?acct=&lastname=` lookup also returns `{status:'inactive'}` (server-side enforcement).
+- Admin password is re-entered for every deactivate/reactivate and once per bulk batch; the upload POST sends the session password for the server to re-verify.

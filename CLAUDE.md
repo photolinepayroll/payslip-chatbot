@@ -23,7 +23,10 @@ Everything is in `index.html` — no build step, no dependencies to install. It 
 **Apps Script endpoints:**
 - `GET ?acct=xxx&lastname=yyy` — returns matching payslip rows (filtered server-side)
 - `GET ?action=checkPassword&password=xxx` — verifies admin password (password stored only in Apps Script)
-- `POST` with `{ rows: [...] }` — saves uploaded records to the Sheet
+- `POST` with `{ rows: [...], password }` — saves uploaded records to the Sheet (password re-verified server-side)
+- `GET ?action=checkStatus&acct=xxx` — `{state:'active'|'inactive'}` (no password; used at employee step 1)
+- `GET ?action=getStatus&password=xxx&q=yyy` — admin search plus list of Inactive accounts
+- `POST { action:'setStatus', password, acct, status }` and `{ action:'bulkSetStatus', password, accts, status, dryRun? }` — change employee status (password re-checked on every call)
 
 ## Deployment
 
@@ -43,3 +46,6 @@ The Google Apps Script must be redeployed (new version) whenever its code change
 - `parsePayslipV3` cuts off a trailing `ALLOWANCE( AMT:<base>-less <N> Days: <amount>=<net> )` block *before* bucketing deductions, so it isn't misread as an "Other Deduction"; it's returned as `allowance: { base, lessDays, lessAmt, net }` and shown separately ("NET ALLOWANCE") from the "NET SALARY" footer — payroll pays it as a separate amount, not combined into one total
 - `V3_ATTENDANCE` entries carry `{ label, unit }` (`days`/`hrs`/`min`); Late and Undertime are both reported in minutes in the current format (`LATE MIN.`, `UNDER TIME Minutes`), each with its own peso deduction field (`late Deduct Amount`, `UT Deduct`)
 - `_pendingAcct` variable holds the account number between the two-step auth flow
+- Employee status (Active/Inactive) is kept in the Sheet's `Status` tab; the Apps Script code is `docs/apps-script-status.gs` and must be pasted into the real script and redeployed. Admin UI is the tabbed `#adminPanel` (Upload / Employees / Bulk Deactivate); `_adminPw` holds the session password in memory only
+- `.txt` uploads are split on tabs in the upload handler (not via SheetJS, which splits on commas)
+- Tests: `node --test tests/*.test.js` (use the glob; `tests/` alone fails on this Node). UI tests use preinstalled Playwright with a mocked Apps Script URL
