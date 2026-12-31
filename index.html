@@ -20,6 +20,23 @@
     .admin-section { display: none; background: #fff8e1; border: 1px solid #ffe082; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
     .admin-section.visible { display: block; }
     .admin-label { font-size: 12px; color: #b8860b; font-weight: 600; margin-bottom: 10px; }
+    .admin-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .admin-tab { font-size: 12px; padding: 6px 10px; border: 1px solid #ffe082; background: #fff; border-radius: 8px; cursor: pointer; color: #8a6d00; }
+    .admin-tab.active { background: #ffe082; font-weight: 600; }
+    .admin-logout { font-size: 12px; margin-top: 10px; background: none; border: none; color: #b8860b; cursor: pointer; text-decoration: underline; }
+    .emp-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #fff0c2; font-size: 13px; }
+    .emp-row .emp-name { flex: 1; word-break: break-word; }
+    .emp-state { font-size: 11px; padding: 2px 8px; border-radius: 6px; }
+    .emp-state.active { background: #d4edda; color: #276749; }
+    .emp-state.inactive { background: #f8d7da; color: #842029; }
+    .emp-row button { font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+    .admin-pane h4 { font-size: 12px; color: #8a6d00; margin: 10px 0 4px; }
+    .admin-pane textarea { width: 100%; min-height: 90px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; font-size: 13px; box-sizing: border-box; }
+    .admin-note { font-size: 12px; color: #555; margin-top: 6px; }
+    .pw-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 9000; align-items: center; justify-content: center; }
+    .pw-modal-box { background: #fff; border-radius: 12px; padding: 18px; width: min(320px, 90vw); }
+    .pw-modal-box input { width: 100%; margin: 10px 0; padding: 8px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+    .pw-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
     .password-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .password-row input { flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; }
     .password-row button { padding: 8px 14px; background: #b8860b; color: #fff; border: none; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
@@ -90,20 +107,59 @@
 
     <div class="admin-section" id="adminSection">
       <div class="admin-label">🔒 Admin Access</div>
-      <div class="password-row">
+      <div class="password-row" id="adminLogin">
         <input type="password" id="adminPass" placeholder="I-type ang admin password" onkeydown="if(event.key==='Enter')checkPassword()">
         <button onclick="checkPassword()">Enter</button>
       </div>
       <div class="err" id="passErr">Incorrect password. Please try again.</div>
-      <div class="upload-area" id="uploadArea" onclick="document.getElementById('xlfile').click()">
-        <span style="font-size:20px">📂</span>
-        <span class="upload-label" id="upload-label">Upload Excel payroll file (per cutoff)</span>
-        <span class="upload-badge" id="upload-badge">✓ Na-upload</span>
+      <div id="adminPanel" style="display:none">
+        <div class="admin-tabs">
+          <button class="admin-tab active" data-tab="upload" onclick="showAdminTab('upload')">Upload Payslips</button>
+          <button class="admin-tab" data-tab="employees" onclick="showAdminTab('employees')">Employees</button>
+          <button class="admin-tab" data-tab="bulk" onclick="showAdminTab('bulk')">Bulk Deactivate</button>
+        </div>
+        <div class="admin-pane" id="pane-upload">
+          <div class="upload-area" id="uploadArea" onclick="document.getElementById('xlfile').click()">
+            <span style="font-size:20px">📂</span>
+            <span class="upload-label" id="upload-label">Upload payroll file (.xlsx / .csv / .txt, per cutoff)</span>
+            <span class="upload-badge" id="upload-badge">✓ Na-upload</span>
+          </div>
+          <div class="record-count" id="record-count"></div>
+        </div>
+        <div class="admin-pane" id="pane-employees" style="display:none">
+          <div class="password-row">
+            <input type="text" id="empQuery" placeholder="Account no. or name" onkeydown="if(event.key==='Enter')searchEmployees()">
+            <button onclick="searchEmployees()">Search</button>
+          </div>
+          <div class="admin-note" id="empMsg"></div>
+          <div id="empResults"></div>
+          <h4>Deactivated employees</h4>
+          <div id="empInactive"></div>
+        </div>
+        <div class="admin-pane" id="pane-bulk" style="display:none">
+          <textarea id="bulkText" placeholder="Paste account numbers (one per line or comma-separated)"></textarea>
+          <div class="password-row">
+            <input type="file" id="bulkFile" accept=".xlsx,.xls,.csv,.txt">
+            <button onclick="bulkPreview()">Preview</button>
+          </div>
+          <div class="admin-note" id="bulkPreview"></div>
+          <button id="bulkConfirm" style="display:none;margin-top:8px" onclick="bulkConfirm()">Deactivate</button>
+        </div>
+        <button class="admin-logout" onclick="adminLogout()">Logout</button>
       </div>
-      <div class="record-count" id="record-count"></div>
     </div>
 
-    <input type="file" id="xlfile" accept=".xlsx,.xls,.csv" style="display:none">
+    <div class="pw-modal" id="pwModal" style="display:none">
+      <div class="pw-modal-box">
+        <div id="pwModalMsg" style="font-size:14px"></div>
+        <input type="password" id="pwModalInput" placeholder="Admin password">
+        <div class="pw-modal-actions">
+          <button id="pwModalCancel">Cancel</button>
+          <button id="pwModalOk">Confirm</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="xlfile" accept=".xlsx,.xls,.csv,.txt" style="display:none">
 
     <div class="chat-box" id="chatbox">
       <div class="msg bot">👋 Hi! I'm your <strong>HR Payslip Assistant</strong>. 😊<br><br>📌 Enter your <strong>last 8 digits of your BDO Account No.</strong><br>📌 No BDO account? Enter your <strong>Cash Release Control No.</strong><br><br></div>
@@ -142,6 +198,7 @@
 
   <script>
     const SHEET_URL = 'https://script.google.com/macros/s/AKfycbwoZifp2RQip9Fmb6hfzJc2eAnbURfKsL9xF3g4H0cqsHS4dTLCmiCyFJWaBFaQgOaI/exec';
+    let _adminPw = null;
 
     function toggleAdmin() {
       document.getElementById('adminSection').classList.toggle('visible');
@@ -154,10 +211,13 @@
         .then(r => r.json())
         .then(function(data) {
           if (data.status === 'ok') {
+            _adminPw = val;
+            document.getElementById('adminLogin').style.display = 'none';
+            document.getElementById('adminPanel').style.display = 'block';
             document.getElementById('uploadArea').classList.add('unlocked');
             document.getElementById('passErr').style.display = 'none';
             document.getElementById('adminPass').value = '';
-            addBotMsg('✅ Admin access granted! You can now upload your Excel file.');
+            showAdminTab('upload');
           } else {
             document.getElementById('passErr').style.display = 'block';
           }
@@ -165,6 +225,23 @@
         .catch(function() {
           addBotMsg('⚠️ Cannot verify password. Check your connection.');
         });
+    }
+
+    function showAdminTab(name) {
+      ['upload', 'employees', 'bulk'].forEach(function(t) {
+        document.getElementById('pane-' + t).style.display = (t === name) ? 'block' : 'none';
+      });
+      document.querySelectorAll('.admin-tab').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === name);
+      });
+      if (name === 'employees') searchEmployees();
+    }
+
+    function adminLogout() {
+      _adminPw = null;
+      document.getElementById('adminPanel').style.display = 'none';
+      document.getElementById('adminLogin').style.display = '';
+      document.getElementById('uploadArea').classList.remove('unlocked');
     }
 
     document.getElementById('xlfile').addEventListener('change', function(e) {
@@ -1018,6 +1095,7 @@
           addBotMsg('⚠️ Cannot connect to the database. Please check your internet connection.');
         });
     }
+    function searchEmployees() {}
   </script>
 </body>
 </html>
