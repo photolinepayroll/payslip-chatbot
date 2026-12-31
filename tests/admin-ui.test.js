@@ -22,7 +22,22 @@ test('upload option lives inside the admin panel, hidden until login; logout re-
   await page.click('.admin-logout');
   assert.strictEqual(await page.isVisible('#adminPanel'), false);
   assert.strictEqual(await page.isVisible('#adminLogin'), true);
+  assert.strictEqual(await page.evaluate(() => _adminPw), null);
   await browser.close();
+});
+
+test('bulk file upload (csv) keeps only the first column; logout clears bulk state', async () => {
+  const { browser, page } = await openPage(c => okPassword(c) || { status: 'ok', results: [], inactive: [] });
+  try {
+    await adminLogin(page);
+    await page.click('[data-tab="bulk"]');
+    await page.setInputFiles('#bulkFile', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('11112222,Patani,1500\n33334444,Alisen,2000\n') });
+    await page.waitForFunction(() => document.getElementById('bulkText').value !== '', null, { timeout: 5000 });
+    assert.strictEqual(await page.inputValue('#bulkText'), '11112222\n33334444');
+    await page.click('.admin-logout');
+    assert.strictEqual(await page.inputValue('#bulkText'), '');
+    assert.strictEqual(await page.evaluate(() => document.getElementById('pane-upload').style.display), 'block');
+  } finally { await browser.close(); }
 });
 
 test('admin tabs switch panes', async () => {

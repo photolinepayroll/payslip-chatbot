@@ -239,6 +239,11 @@
 
     function adminLogout() {
       _adminPw = null;
+      showAdminTab('upload');
+      ['empResults', 'empInactive', 'empMsg', 'bulkPreview'].forEach(function(id) { document.getElementById(id).innerHTML = ''; });
+      document.getElementById('bulkText').value = '';
+      _bulkAccts = [];
+      document.getElementById('bulkConfirm').style.display = 'none';
       document.getElementById('adminPanel').style.display = 'none';
       document.getElementById('adminLogin').style.display = '';
       document.getElementById('uploadArea').classList.remove('unlocked');
@@ -256,7 +261,7 @@
         const inp = document.getElementById('pwModalInput');
         const ok = document.getElementById('pwModalOk');
         const cancel = document.getElementById('pwModalCancel');
-        function done(v) { m.style.display = 'none'; ok.onclick = cancel.onclick = inp.onkeydown = null; resolve(v); }
+        function done(v) { inp.value = ''; m.style.display = 'none'; ok.onclick = cancel.onclick = inp.onkeydown = null; resolve(v); }
         document.getElementById('pwModalMsg').textContent = message;
         inp.value = '';
         m.style.display = 'flex';
@@ -354,7 +359,10 @@
       const reader = new FileReader();
       const ta = document.getElementById('bulkText');
       if (/\.(txt|csv)$/i.test(file.name)) {
-        reader.onload = function(ev) { ta.value = (ta.value ? ta.value + '\n' : '') + ev.target.result; };
+        reader.onload = function(ev) {
+          const accts = String(ev.target.result).split(/\r?\n/).map(function(line) { return line.split(/[\t,;]/)[0].trim(); }).filter(Boolean).join('\n');
+          ta.value = (ta.value ? ta.value + '\n' : '') + accts;
+        };
         reader.readAsText(file);
       } else {
         reader.onload = function(ev) {
@@ -1197,10 +1205,15 @@
       if (!_pendingAcct) {
         if (_checkingAcct) return;
         _checkingAcct = true;
-        fetch(SHEET_URL + '?action=checkStatus&acct=' + encodeURIComponent(val))
+        const checkingDiv = addBotMsg('⏳ Checking...');
+        const ctrl = new AbortController();
+        const timer = setTimeout(function() { ctrl.abort(); }, 8000);
+        fetch(SHEET_URL + '?action=checkStatus&acct=' + encodeURIComponent(val), { signal: ctrl.signal })
           .then(function(r) { return r.json(); })
-          .catch(function() { return {}; }) // fail open; the server lookup enforces it again
+          .catch(function() { return {}; }) // fail open (incl. timeout); the server lookup enforces it again
           .then(function(d) {
+            clearTimeout(timer);
+            checkingDiv.remove();
             _checkingAcct = false;
             if (d && d.state === 'inactive') { addBotMsg(DEACTIVATED_MSG); return; }
             _pendingAcct = val;

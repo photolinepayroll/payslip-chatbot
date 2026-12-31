@@ -60,7 +60,7 @@ function readStatus_() {
 
 function isInactive_(acct) {
   var s = readStatus_()[normAcct_(acct)];
-  return !!s && s.status === 'Inactive';
+  return !!s && s.status.toLowerCase() === 'inactive';
 }
 
 function writeStatus_(accts, status) {
@@ -68,15 +68,12 @@ function writeStatus_(accts, status) {
   var vals = sh.getDataRange().getValues();
   var rowOf = {};
   for (var i = 1; i < vals.length; i++) rowOf[normAcct_(vals[i][0])] = i + 1;
-  var now = new Date();
+  var now = new Date(), fresh = [];
   accts.forEach(function (a) {
-    if (rowOf[a]) {
-      sh.getRange(rowOf[a], 2, 1, 2).setValues([[status, now]]);
-    } else {
-      sh.appendRow([a, status, now]);
-      rowOf[a] = sh.getLastRow();
-    }
+    if (rowOf[a]) sh.getRange(rowOf[a], 2, 1, 2).setValues([[status, now]]);
+    else fresh.push([a, status, now]);
   });
+  if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, 3).setValues(fresh);
 }
 
 function dataSheet_() {
@@ -111,12 +108,12 @@ function adminList_(q) {
       if (results.length >= 25) return;
       var n = dir[a];
       if (a.toLowerCase().indexOf(q) !== -1 || n.toLowerCase().indexOf(q) !== -1) {
-        results.push({ acct: a, name: n, state: (statuses[a] && statuses[a].status === 'Inactive') ? 'Inactive' : 'Active' });
+        results.push({ acct: a, name: n, state: (statuses[a] && statuses[a].status.toLowerCase() === 'inactive') ? 'Inactive' : 'Active' });
       }
     });
   }
   Object.keys(statuses).forEach(function (a) {
-    if (statuses[a].status === 'Inactive') {
+    if (statuses[a].status.toLowerCase() === 'inactive') {
       var u = statuses[a].updated;
       inactive.push({ acct: a, name: dir[a] || '', updated: u instanceof Date ? u.toISOString() : String(u || '') });
     }
@@ -139,12 +136,13 @@ function handleStatusGet_(e) {
 function handleStatusPost_(body) {
   if (!body || (body.action !== 'setStatus' && body.action !== 'bulkSetStatus')) return null;
   if (!checkAdminPassword_(body.password)) return { status: 'wrongpassword', message: 'Wrong password' };
-  var newStatus = body.status === 'Inactive' ? 'Inactive' : 'Active';
+  if (body.status !== 'Active' && body.status !== 'Inactive') return { status: 'error', message: 'Invalid status' };
+  var newStatus = body.status;
   var dir = directory_();
   if (body.action === 'setStatus') {
     var a = normAcct_(body.acct);
     if (!(a in dir)) return { status: 'error', message: 'Account not found' };
-    writeStatus_([a], newStatus);
+    withLock_(function () { writeStatus_([a], newStatus); });
     return { status: 'ok' };
   }
   var found = [], notFound = [], seen = {};
@@ -154,6 +152,12 @@ function handleStatusPost_(body) {
     seen[a] = true;
     if (a in dir) found.push(a); else notFound.push(a);
   });
-  if (!body.dryRun) writeStatus_(found, newStatus);
+  if (!body.dryRun) withLock_(function () { writeStatus_(found, newStatus); });
   return { status: 'ok', updated: found, notFound: notFound };
+}
+
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { fn(); } finally { lock.releaseLock(); }
 }

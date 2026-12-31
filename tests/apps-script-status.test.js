@@ -10,7 +10,7 @@ function fakeSheet(rows) {
   s.appendRow = r => { s.rows.push(r.slice()); };
   s.getLastRow = () => s.rows.length;
   s.getRange = (row, col, nr, nc) => ({
-    setValues: v => { for (let j = 0; j < nc; j++) { s.rows[row - 1][col - 1 + j] = v[0][j]; } },
+    setValues: v => { for (let i = 0; i < nr; i++) { while (s.rows.length < row - 1 + i + 1) s.rows.push([]); for (let j = 0; j < nc; j++) { s.rows[row - 1 + i][col - 1 + j] = v[i][j]; } } },
     setNumberFormat: () => {}
   });
   return s;
@@ -37,6 +37,7 @@ function load(withStatusTab) {
       MimeType: { JSON: 'json' },
       createTextOutput: t => ({ text: t, setMimeType() { return this; } })
     },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Date, JSON, String, Object, Array, RegExp
   };
   vm.createContext(ctx);
@@ -109,4 +110,30 @@ test('handlers return null for unrelated requests', () => {
   const { ctx } = load(true);
   assert.strictEqual(ctx.handleStatusGet_({ parameter: { acct: '1', lastname: 'x' } }), null);
   assert.strictEqual(ctx.handleStatusPost_({ rows: [] }), null);
+});
+
+test('missing or invalid status is rejected and changes nothing', () => {
+  const { ctx, sheets } = load(true);
+  const r = ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '11112222' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { status: 'error', message: 'Invalid status' });
+  assert.strictEqual(ctx.handleStatusPost_({ action: 'bulkSetStatus', password: 'secret', accts: ['11112222'], status: 'inactive' }).status, 'error');
+  assert.strictEqual(sheets.Status.rows.length, 1);
+  assert.strictEqual(ctx.handleStatusPost_({ action: 'setStatus', password: 'bad' }).status, 'wrongpassword');
+});
+
+test('hand-typed lower-case "inactive" in the sheet counts as inactive', () => {
+  const { ctx, sheets } = load(true);
+  sheets.Status.rows.push(['11112222', 'inactive', new Date()]);
+  assert.strictEqual(ctx.isInactive_('11112222'), true);
+  const l = ctx.handleStatusGet_({ parameter: { action: 'getStatus', password: 'secret', q: 'patani' } });
+  assert.strictEqual(l.results[0].state, 'Inactive');
+  assert.strictEqual(l.inactive.length, 1);
+});
+
+test('bulk-deactivating several new accounts appends all rows under a single header', () => {
+  const { ctx, sheets } = load(false);
+  ctx.handleStatusPost_({ action: 'bulkSetStatus', password: 'secret', accts: ['11112222', '33334444'], status: 'Inactive' });
+  assert.strictEqual(sheets.Status.rows.length, 3);
+  assert.strictEqual(sheets.Status.rows.filter(r => r[0] === 'Account No').length, 1);
+  assert.strictEqual(ctx.isInactive_('11112222') && ctx.isInactive_('33334444'), true);
 });

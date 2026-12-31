@@ -20,7 +20,7 @@ Give admins a dedicated Admin Panel that (1) holds the payslip upload (moved off
 - Employee flow: if account is Inactive after step 1, show the deactivated message and stop.
 
 ## Apps Script (backend, security boundary)
-New code kept in the repo at `docs/apps-script.gs` for pasting and redeploying as a new version.
+New code kept in the repo at `docs/apps-script-status.gs` for pasting and redeploying as a new version.
 - `GET ?acct=&lastname=` — checks `Status` tab first; Inactive → returns `{status:'inactive'}`.
 - `GET ?action=getStatus&password=&q=` — search an account / list Inactive accounts.
 - `POST {action:'setStatus', password, acct, status}`
