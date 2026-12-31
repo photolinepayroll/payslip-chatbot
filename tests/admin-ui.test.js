@@ -145,3 +145,53 @@ test('bulk deactivate: preview (dry run, session password) then confirm (passwor
     await browser.close();
   }
 });
+
+const DEACT = /Your account is deactivated\. Please contact HR\./;
+
+test('inactive account at step 1: deactivated message, last name never requested', async () => {
+  const handler = c => (c.params.action === 'checkStatus' ? { status: 'ok', state: c.params.acct === '11112222' ? 'inactive' : 'active' } : {});
+  const { browser, page } = await openPage(handler);
+  try {
+    await page.fill('#userinput', '11112222');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /deactivated/.test(document.getElementById('chatbox').textContent), null, { timeout: 5000 });
+    const text = await page.textContent('#chatbox');
+    assert.match(text, DEACT);
+    assert.doesNotMatch(text, /Last Name/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('active account at step 1 still asks for the last name', async () => {
+  const handler = c => (c.params.action === 'checkStatus' ? { status: 'ok', state: 'active' } : {});
+  const { browser, page } = await openPage(handler);
+  try {
+    await page.fill('#userinput', '33334444');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Last Name/.test(document.getElementById('chatbox').textContent), null, { timeout: 5000 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('status check failure fails open; server lookup still blocks inactive at step 2', async () => {
+  // returning undefined makes the helper abort the request (network failure) -> exercises the .catch path
+  const handler = c => {
+    if (c.params.action === 'checkStatus') return undefined;
+    if (c.params.acct) return { status: 'inactive' };
+    return {};
+  };
+  const { browser, page } = await openPage(handler);
+  try {
+    await page.fill('#userinput', '11112222');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Last Name/.test(document.getElementById('chatbox').textContent), null, { timeout: 5000 });
+    await page.fill('#userinput', 'Patani');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /deactivated/.test(document.getElementById('chatbox').textContent), null, { timeout: 5000 });
+    assert.match(await page.textContent('#chatbox'), DEACT);
+  } finally {
+    await browser.close();
+  }
+});

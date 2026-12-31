@@ -17,11 +17,13 @@ async function openPage(handler) {
       const body = req.method() === 'POST' ? JSON.parse(req.postData() || '{}') : null;
       const call = { method: req.method(), params, body };
       calls.push(call);
+      const reply = handler(call);
+      if (reply === undefined) return route.abort('failed'); // simulate a network failure
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         headers: { 'access-control-allow-origin': '*' },
-        body: JSON.stringify(handler(call))
+        body: JSON.stringify(reply)
       });
     }
     return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });

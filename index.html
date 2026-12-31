@@ -1171,6 +1171,8 @@
         </div>`;
     }
 
+    const DEACTIVATED_MSG = '🚫 Your account is deactivated. Please contact HR.';
+    let _checkingAcct = false;
     let _pendingAcct = null;
 
     function sendMsg() {
@@ -1187,8 +1189,17 @@
 
       // Step 1: collect account number
       if (!_pendingAcct) {
-        _pendingAcct = val;
-        addBotMsg('🔒 To verify your identity, please enter your <strong>Last Name</strong>:');
+        if (_checkingAcct) return;
+        _checkingAcct = true;
+        fetch(SHEET_URL + '?action=checkStatus&acct=' + encodeURIComponent(val))
+          .then(function(r) { return r.json(); })
+          .catch(function() { return {}; }) // fail open; the server lookup enforces it again
+          .then(function(d) {
+            _checkingAcct = false;
+            if (d && d.state === 'inactive') { addBotMsg(DEACTIVATED_MSG); return; }
+            _pendingAcct = val;
+            addBotMsg('🔒 To verify your identity, please enter your <strong>Last Name</strong>:');
+          });
         return;
       }
 
@@ -1202,6 +1213,7 @@
       fetchData(acct, lastname)
         .then(function(data) {
           loadingDiv.remove();
+          if (data.status === 'inactive') { addBotMsg(DEACTIVATED_MSG); return; }
           if (data.status === 'wrongname') {
             addBotMsg('❌ Last name does not match. Please check and try again.');
             addBotMsg('🔄 Please enter your <strong>last 8-digit account number</strong> to try again.');
