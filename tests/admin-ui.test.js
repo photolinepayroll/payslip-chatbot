@@ -195,3 +195,23 @@ test('status check failure fails open; server lookup still blocks inactive at st
     await browser.close();
   }
 });
+
+test('payslip upload sends the admin password and accepts .txt', async () => {
+  const handler = c => okPassword(c) || (c.body && c.body.rows ? { status: 'ok' } : {});
+  const { browser, page, calls } = await openPage(handler);
+  try {
+    // the test page stubs the CDN script as empty; .txt must not depend on XLSX at all
+    await adminLogin(page);
+    assert.match(await page.getAttribute('#xlfile', 'accept'), /\.txt/);
+    const txt = '11112222\t12/30/2026\tName :Patani, Jude,\tDAYS=10,\r\n33334444\t12/30/2026\tName :Alisen, M,\tDAYS=9,\r\n';
+    await page.setInputFiles('#xlfile', { name: 'pay.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
+    await page.waitForFunction(() => /record\(s\) saved/.test(document.getElementById('record-count').textContent), null, { timeout: 5000 });
+    const up = calls.find(c => c.body && c.body.rows);
+    assert.strictEqual(up.body.password, 'good');
+    assert.strictEqual(up.body.rows.length, 2);
+    assert.strictEqual(up.body.rows[0]['Account No'], '11112222');
+    assert.strictEqual(up.body.rows[0]['Response'], '12/30/2026\tName :Patani, Jude,\tDAYS=10,');
+  } finally {
+    await browser.close();
+  }
+});
