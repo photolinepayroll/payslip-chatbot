@@ -116,6 +116,7 @@
         <div class="admin-tabs">
           <button class="admin-tab active" data-tab="upload" onclick="showAdminTab('upload')">Upload Payslips</button>
           <button class="admin-tab" data-tab="employees" onclick="showAdminTab('employees')">Employees</button>
+          <button class="admin-tab" data-tab="deactivated" onclick="showAdminTab('deactivated')">Deactivated</button>
           <button class="admin-tab" data-tab="bulk" onclick="showAdminTab('bulk')">Bulk Deactivate</button>
         </div>
         <div class="admin-pane" id="pane-upload">
@@ -133,7 +134,10 @@
           </div>
           <div class="admin-note" id="empMsg"></div>
           <div id="empResults"></div>
-          <h4>Deactivated employees</h4>
+        </div>
+        <div class="admin-pane" id="pane-deactivated" style="display:none">
+          <h4 id="deactTitle">Deactivated employees</h4>
+          <div class="admin-note" id="deactMsg"></div>
           <div id="empInactive"></div>
         </div>
         <div class="admin-pane" id="pane-bulk" style="display:none">
@@ -228,19 +232,19 @@
     }
 
     function showAdminTab(name) {
-      ['upload', 'employees', 'bulk'].forEach(function(t) {
+      ['upload', 'employees', 'deactivated', 'bulk'].forEach(function(t) {
         document.getElementById('pane-' + t).style.display = (t === name) ? 'block' : 'none';
       });
       document.querySelectorAll('.admin-tab').forEach(function(b) {
         b.classList.toggle('active', b.getAttribute('data-tab') === name);
       });
-      if (name === 'employees') searchEmployees();
+      if (name === 'employees' || name === 'deactivated') searchEmployees();
     }
 
     function adminLogout() {
       _adminPw = null;
       showAdminTab('upload');
-      ['empResults', 'empInactive', 'empMsg', 'bulkPreview'].forEach(function(id) { document.getElementById(id).innerHTML = ''; });
+      ['empResults', 'empInactive', 'empMsg', 'deactMsg', 'bulkPreview'].forEach(function(id) { document.getElementById(id).innerHTML = ''; });
       document.getElementById('bulkText').value = '';
       _bulkAccts = [];
       document.getElementById('bulkConfirm').style.display = 'none';
@@ -293,23 +297,27 @@
           if (d.status !== 'ok') { document.getElementById('empMsg').textContent = '⚠️ ' + (d.message || 'Error'); return; }
           document.getElementById('empResults').innerHTML = d.results.map(empRow).join('') || (q ? '<div class="admin-note">No match.</div>' : '');
           document.getElementById('empInactive').innerHTML =
-            d.inactive.map(function(e) { return empRow({ acct: e.acct, name: e.name, state: 'Inactive' }); }).join('') || '<div class="admin-note">None.</div>';
+            d.inactive.map(function(e) { return empRow({ acct: e.acct, name: e.name, state: 'Inactive' }); }).join('') || '<div class="admin-note">No deactivated employees.</div>';
+          document.getElementById('deactTitle').textContent = 'Deactivated employees (' + d.inactive.length + ')';
         })
         .catch(function() { document.getElementById('empMsg').textContent = '⚠️ Cannot connect.'; });
     }
 
-    document.getElementById('pane-employees').addEventListener('click', function(ev) {
+    ['pane-employees', 'pane-deactivated'].forEach(function(paneId) {
+    document.getElementById(paneId).addEventListener('click', function(ev) {
       const b = ev.target.closest('button[data-acct]');
       if (!b) return;
+      const msgEl = document.getElementById(paneId === 'pane-deactivated' ? 'deactMsg' : 'empMsg');
       const acct = b.getAttribute('data-acct'), name = b.getAttribute('data-name'), next = b.getAttribute('data-next');
       const verb = next === 'Inactive' ? 'Deactivate' : 'Reactivate';
       askAdminPassword(verb + ' ' + acct + (name ? ' (' + name + ')' : '') + '? Enter the admin password to confirm.').then(function(pw) {
         if (!pw) return;
         return adminPost({ action: 'setStatus', password: pw, acct: acct, status: next }).then(function(d) {
-          document.getElementById('empMsg').textContent = d.status === 'ok' ? '✅ ' + acct + ' is now ' + next + '.' : '⚠️ ' + (d.message || 'Error');
+          msgEl.textContent = d.status === 'ok' ? '✅ ' + acct + ' is now ' + next + '.' : '⚠️ ' + (d.message || 'Error');
           if (d.status === 'ok') searchEmployees();
         });
-      }).catch(function() { document.getElementById('empMsg').textContent = '⚠️ Cannot connect.'; });
+      }).catch(function() { msgEl.textContent = '⚠️ Cannot connect.'; });
+    });
     });
 
     function parseAcctList(text) {

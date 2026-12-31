@@ -1133,3 +1133,12 @@ git push -u origin claude/dreamy-volta-agk7jh
 - **Spec coverage:** Status tab and fail-open (Task 1); single and bulk deactivation, reactivation (Tasks 3-4); upload moved into the panel, logout (Task 2); password asked every action, and once per bulk batch (Tasks 3-4); deactivated message at step 1 plus server enforcement (Tasks 1, 5); upload re-verifies the password (Tasks 1, 6); `.txt` upload (Task 6); docs and handoff (Task 7). Bulk preview with not-found uses a server dry run with the session password, then the real run asks for the password again.
 - **Placeholders:** none; the only open points are the two stated assumptions about the unseen Apps Script, and the Task 6 fallback if the `.txt` check fails.
 - **Name consistency:** `_adminPw`, `askAdminPassword`, `adminPost`, `searchEmployees`, `parseAcctList`, `bulkPreview`, `bulkConfirm`, `DEACTIVATED_MSG`, and on the server `handleStatusGet_`, `handleStatusPost_`, `isInactive_`, `checkAdminPassword_` are used identically across tasks and tests.
+
+---
+
+## Amendment (2026-12-31): separate "Deactivated" tab
+
+After the first live test, the list of deactivated employees moved out of the Employees tab into its own tab, so the admin panel has four tabs: Upload Payslips, Employees, Deactivated, Bulk Deactivate.
+
+- `index.html`: new `data-tab="deactivated"` button and `#pane-deactivated` (title `#deactTitle` shows the count, message area `#deactMsg`, list `#empInactive`); `showAdminTab` knows the new pane and refreshes the list when it is opened; the Deactivate/Reactivate click handler is attached to both `#pane-employees` and `#pane-deactivated` and writes its message to that pane's own message area; `adminLogout` also clears `#deactMsg`.
+- Tests: the Employees-tab test now opens the Deactivated tab to see the list and reactivate for real (password asked, `setStatus` with `Active` sent); the tab-switch test covers the new pane.

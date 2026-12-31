@@ -47,6 +47,9 @@ test('admin tabs switch panes', async () => {
   await page.click('[data-tab="employees"]');
   assert.strictEqual(await page.isVisible('#pane-employees'), true);
   assert.strictEqual(await page.isVisible('#pane-upload'), false);
+  await page.click('[data-tab="deactivated"]');
+  assert.strictEqual(await page.isVisible('#pane-deactivated'), true);
+  assert.strictEqual(await page.isVisible('#pane-employees'), false);
   await page.click('[data-tab="bulk"]');
   assert.strictEqual(await page.isVisible('#pane-bulk'), true);
   await browser.close();
@@ -86,8 +89,12 @@ test('employees tab: search, deactivate asks the password every time, sends it t
     await page.waitForSelector('#pwModal', { state: 'visible' });
     await page.fill('#pwModalInput', 'good');
     await page.click('#pwModalOk');
+    await page.waitForFunction(() => /is now Inactive/.test(document.getElementById('empMsg').textContent), null, { timeout: 5000 });
+    assert.strictEqual(await page.isVisible('#empInactive'), false); // the list lives in its own tab
+    await page.click('[data-tab="deactivated"]');
     await page.waitForSelector('#empInactive .emp-row');
     assert.match(await page.textContent('#empInactive'), /11112222/);
+    assert.match(await page.textContent('#deactTitle'), /\(1\)/);
     const posts = calls.filter(c => c.body && c.body.action === 'setStatus');
     assert.strictEqual(posts.length, 2);
     assert.strictEqual(posts[1].body.status, 'Inactive');
@@ -96,6 +103,14 @@ test('employees tab: search, deactivate asks the password every time, sends it t
     await page.waitForSelector('#pwModal', { state: 'visible' });
     await page.click('#pwModalCancel');
     assert.strictEqual(calls.filter(c => c.body && c.body.action === 'setStatus').length, 2); // cancel sends nothing
+
+    await page.click('#empInactive button');           // reactivate for real from the Deactivated tab
+    await page.waitForSelector('#pwModal', { state: 'visible' });
+    await page.fill('#pwModalInput', 'good');
+    await page.click('#pwModalOk');
+    await page.waitForFunction(() => /is now Active/.test(document.getElementById('deactMsg').textContent), null, { timeout: 5000 });
+    assert.strictEqual(calls.filter(c => c.body && c.body.action === 'setStatus').pop().body.status, 'Active');
+    await page.waitForFunction(() => /No deactivated employees/.test(document.getElementById('empInactive').textContent), null, { timeout: 5000 });
   } finally {
     await browser.close();
   }

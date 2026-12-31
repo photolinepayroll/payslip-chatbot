@@ -94,7 +94,7 @@ is a superset of the old one.
 
 ## 2026-12-31 — Admin panel and employee deactivation
 
-- Admin toggle now opens a tabbed panel: Upload Payslips (moved here; now also accepts `.txt`), Employees (search, Deactivate/Reactivate), Bulk Deactivate (paste or upload account numbers; dry-run preview, then confirm).
+- Admin toggle now opens a tabbed panel: Upload Payslips (moved here; now also accepts `.txt`), Employees (search, Deactivate/Reactivate), Deactivated (list of deactivated employees with count and Reactivate), Bulk Deactivate (paste or upload account numbers; dry-run preview, then confirm).
 - `.txt` payslip uploads are split on tabs by a dedicated path in the upload handler (SheetJS would split `.txt` on commas and break `Name :Patani, Jude,`). `.xlsx`/`.csv` still go through SheetJS.
 - Deactivation state lives in a `Status` tab of the Sheet (`Account No`, `Status`, `Updated`); absent = Active, no tab = everyone Active.
 - Apps Script code for this is `docs/apps-script-status.gs` (wiring steps in its header). It must be pasted in and redeployed as a new version.

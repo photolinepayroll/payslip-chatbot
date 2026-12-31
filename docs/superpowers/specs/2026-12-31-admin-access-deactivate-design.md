@@ -14,7 +14,8 @@ Give admins a dedicated Admin Panel that (1) holds the payslip upload (moved off
 ## Front end (`index.html`)
 - "⚙️ Admin" toggle → password login → Admin Panel with tabs:
   - **Upload Payslips** — existing Excel/CSV/TXT upload, moved here; removed from main screen.
-  - **Employees** — search by account no. or name; shows Active/Inactive; Deactivate/Reactivate button (confirm box with account no., name, password field). Lists all currently Inactive accounts.
+  - **Employees** — search by account no. or name; shows Active/Inactive; Deactivate/Reactivate button (confirm box with account no., name, password field).
+  - **Deactivated** — its own tab (added 2026-12-31 after first live test): lists all currently Inactive accounts with a count and a Reactivate button.
   - **Bulk Deactivate** — paste account numbers (newline/comma separated) or upload one-column Excel/CSV/TXT; preview ("N accounts, M not found"); confirm with password.
 - Logout button re-locks the panel.
 - Employee flow: if account is Inactive after step 1, show the deactivated message and stop.
