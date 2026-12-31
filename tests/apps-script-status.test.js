@@ -1,0 +1,112 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+function fakeSheet(rows) {
+  const s = { rows: rows.map(r => r.slice()) };
+  s.getDataRange = () => ({ getValues: () => s.rows.map(r => r.slice()) });
+  s.appendRow = r => { s.rows.push(r.slice()); };
+  s.getLastRow = () => s.rows.length;
+  s.getRange = (row, col, nr, nc) => ({
+    setValues: v => { for (let j = 0; j < nc; j++) { s.rows[row - 1][col - 1 + j] = v[0][j]; } },
+    setNumberFormat: () => {}
+  });
+  return s;
+}
+
+function load(withStatusTab) {
+  const data = fakeSheet([
+    ['Account No', 'Response'],
+    ['11112222', '12/15/2026 \tName :Patani, Jude Hitalia,\tDAYS=10,\tGross salary=9,191.41,'],
+    ['33334444', 'Date:12/15/2026 ALISEN, MARIA SALARY:1,000.00'],
+    ['11112222', '12/30/2026 \tName :Patani, Jude Hitalia,\tDAYS=11,']
+  ]);
+  const sheets = { Data: data };
+  if (withStatusTab) sheets.Status = fakeSheet([['Account No', 'Status', 'Updated']]);
+  const ss = {
+    getSheets: () => [data],
+    getSheetByName: n => sheets[n] || null,
+    insertSheet: n => (sheets[n] = fakeSheet([]))
+  };
+  const ctx = {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'secret' }) },
+    ContentService: {
+      MimeType: { JSON: 'json' },
+      createTextOutput: t => ({ text: t, setMimeType() { return this; } })
+    },
+    Date, JSON, String, Object, Array, RegExp
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'docs', 'apps-script-status.gs'), 'utf8'), ctx);
+  return { ctx, sheets };
+}
+
+test('everyone is active when the Status tab does not exist', () => {
+  const { ctx } = load(false);
+  assert.strictEqual(ctx.isInactive_('11112222'), false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.handleStatusGet_({ parameter: { action: 'checkStatus', acct: '11112222' } }))), { status: 'ok', state: 'active' });
+});
+
+test('setStatus requires the admin password and a known account', () => {
+  const { ctx } = load(true);
+  const bad = ctx.handleStatusPost_({ action: 'setStatus', password: 'nope', acct: '11112222', status: 'Inactive' });
+  assert.strictEqual(bad.status, 'wrongpassword');
+  const unknown = ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '99999999', status: 'Inactive' });
+  assert.strictEqual(unknown.status, 'error');
+  assert.strictEqual(ctx.isInactive_('99999999'), false);
+});
+
+test('deactivate then reactivate', () => {
+  const { ctx, sheets } = load(true);
+  const r = ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '11112222', status: 'Inactive' });
+  assert.strictEqual(r.status, 'ok');
+  assert.strictEqual(ctx.isInactive_('11112222'), true);
+  assert.strictEqual(ctx.handleStatusGet_({ parameter: { action: 'checkStatus', acct: '11112222' } }).state, 'inactive');
+  ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '11112222', status: 'Active' });
+  assert.strictEqual(ctx.isInactive_('11112222'), false);
+  assert.strictEqual(sheets.Status.rows.length, 2); // header + one row, updated in place
+});
+
+test('Status tab is created on first write', () => {
+  const { ctx, sheets } = load(false);
+  ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '33334444', status: 'Inactive' });
+  assert.ok(sheets.Status);
+  assert.strictEqual(ctx.isInactive_('33334444'), true);
+});
+
+test('bulk: dryRun changes nothing, real run skips unknown accounts', () => {
+  const { ctx } = load(true);
+  const dry = ctx.handleStatusPost_({ action: 'bulkSetStatus', password: 'secret', accts: ['11112222', '55555555'], status: 'Inactive', dryRun: true });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(dry.updated)), ['11112222']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(dry.notFound)), ['55555555']);
+  assert.strictEqual(ctx.isInactive_('11112222'), false);
+  ctx.handleStatusPost_({ action: 'bulkSetStatus', password: 'secret', accts: ['11112222', '55555555'], status: 'Inactive' });
+  assert.strictEqual(ctx.isInactive_('11112222'), true);
+  assert.strictEqual(ctx.isInactive_('55555555'), false);
+});
+
+test('getStatus needs the password, searches by account and name, lists inactive', () => {
+  const { ctx } = load(true);
+  assert.strictEqual(ctx.handleStatusGet_({ parameter: { action: 'getStatus', password: 'x', q: 'ali' } }).status, 'wrongpassword');
+  ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '33334444', status: 'Inactive' });
+  const byName = ctx.handleStatusGet_({ parameter: { action: 'getStatus', password: 'secret', q: 'patani' } });
+  assert.strictEqual(byName.results.length, 1); // two payslip rows, one employee
+  assert.strictEqual(byName.results[0].name, 'Patani, Jude Hitalia');
+  assert.strictEqual(byName.results[0].state, 'Active');
+  const byAcct = ctx.handleStatusGet_({ parameter: { action: 'getStatus', password: 'secret', q: '3333' } });
+  assert.strictEqual(byAcct.results[0].name, 'ALISEN, MARIA');
+  assert.strictEqual(byAcct.results[0].state, 'Inactive');
+  assert.strictEqual(byAcct.inactive.length, 1);
+  assert.strictEqual(byAcct.inactive[0].acct, '33334444');
+  const none = ctx.handleStatusGet_({ parameter: { action: 'getStatus', password: 'secret', q: '' } });
+  assert.strictEqual(none.results.length, 0);
+});
+
+test('handlers return null for unrelated requests', () => {
+  const { ctx } = load(true);
+  assert.strictEqual(ctx.handleStatusGet_({ parameter: { acct: '1', lastname: 'x' } }), null);
+  assert.strictEqual(ctx.handleStatusPost_({ rows: [] }), null);
+});
