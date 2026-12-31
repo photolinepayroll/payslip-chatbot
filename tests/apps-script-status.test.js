@@ -16,17 +16,17 @@ function fakeSheet(rows) {
   return s;
 }
 
-function load(withStatusTab) {
+function load(withStatusTab, extraRows) {
   const data = fakeSheet([
     ['Account No', 'Response'],
     ['11112222', '12/15/2026 \tName :Patani, Jude Hitalia,\tDAYS=10,\tGross salary=9,191.41,'],
     ['33334444', 'Date:12/15/2026 ALISEN, MARIA SALARY:1,000.00'],
     ['11112222', '12/30/2026 \tName :Patani, Jude Hitalia,\tDAYS=11,']
-  ]);
+  ].concat(extraRows || []));
   const sheets = { Data: data };
   if (withStatusTab) sheets.Status = fakeSheet([['Account No', 'Status', 'Updated']]);
   const ss = {
-    getSheets: () => [data],
+    getSheets: () => Object.keys(sheets).map(k => Object.assign(sheets[k], { getName: () => k })),
     getSheetByName: n => sheets[n] || null,
     insertSheet: n => (sheets[n] = fakeSheet([]))
   };
@@ -136,4 +136,22 @@ test('bulk-deactivating several new accounts appends all rows under a single hea
   assert.strictEqual(sheets.Status.rows.length, 3);
   assert.strictEqual(sheets.Status.rows.filter(r => r[0] === 'Account No').length, 1);
   assert.strictEqual(ctx.isInactive_('11112222') && ctx.isInactive_('33334444'), true);
+});
+
+test('typed last digits match a longer payslip account; data sheet ignores the Status tab', () => {
+  const { ctx } = load(true, [['0099995555', 'Date:12/15/2026 DELA CRUZ, JUAN SALARY:1,000.00']]);
+  assert.strictEqual(ctx.dataSheet_().getName(), 'Data');
+  assert.strictEqual(ctx.isInactive_('99995555'), false);
+  ctx.handleStatusPost_({ action: 'setStatus', password: 'secret', acct: '0099995555', status: 'Inactive' });
+  assert.strictEqual(ctx.isInactive_('99995555'), true);   // typed last 8 digits
+  assert.strictEqual(ctx.isInactive_('0099995555'), true); // typed in full
+  assert.strictEqual(ctx.isInactive_('11112222'), false);  // other employees unaffected
+  assert.strictEqual(ctx.isInactive_('12345678'), false);  // unknown account is not "inactive"
+});
+
+test('ADMIN_PASSWORD constant from Code.gs is used when present', () => {
+  const { ctx } = load(true);
+  vm.runInContext("var ADMIN_PASSWORD = 'fromCode';", ctx);
+  assert.strictEqual(ctx.checkAdminPassword_('fromCode'), true);
+  assert.strictEqual(ctx.checkAdminPassword_('secret'), false);
 });

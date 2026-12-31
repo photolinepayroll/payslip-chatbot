@@ -1,24 +1,14 @@
 /**
  * Employee status (Active / Inactive) for the Payslip Inquiry portal.
  *
- * WIRING (edit your existing Apps Script, then Deploy > Manage deployments > New version):
+ * Install: add this as a SEPARATE file (Status.gs) next to Code.gs. Do not replace Code.gs.
+ * The ready-to-paste Code.gs with the wiring already done is docs/apps-script-Code.gs.
  *
- *  1. Paste this whole file into the Apps Script project as a new file (e.g. Status.gs).
- *  2. Script Properties: set ADMIN_PASSWORD to your admin password (or, if your existing
- *     code hardcodes it, change the one line in checkAdminPassword_ below).
- *  3. In your existing doGet(e), at the very top:
- *        var sr = handleStatusGet_(e);
- *        if (sr) return jsonOut_(sr);
- *     and in the payslip lookup branch (?acct=&lastname=), BEFORE the last-name check:
- *        if (isInactive_(e.parameter.acct)) return jsonOut_({ status: 'inactive' });
- *  4. In your existing doPost(e), after parsing the body (var body = JSON.parse(e.postData.contents);):
- *        var pr = handleStatusPost_(body);
- *        if (pr) return jsonOut_(pr);
- *     and in the existing upload branch (body.rows), at its start:
- *        if (!checkAdminPassword_(body.password)) return jsonOut_({ status: 'wrongpassword', message: 'Wrong password' });
- *  5. The Status tab is created automatically on the first deactivation.
- *
+ * Uses the existing `const ADMIN_PASSWORD` from Code.gs (falls back to a Script Property
+ * named ADMIN_PASSWORD if that constant does not exist).
+ * The Status tab is created automatically on the first deactivation.
  * Absent from the Status tab = Active. No Status tab = everyone Active (fail-open).
+ * The payslip data sheet is the first tab that is not named "Status".
  */
 
 var STATUS_SHEET = 'Status';
@@ -28,7 +18,9 @@ function jsonOut_(obj) {
 }
 
 function checkAdminPassword_(pw) {
-  var real = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  var real = (typeof ADMIN_PASSWORD !== 'undefined')
+    ? ADMIN_PASSWORD
+    : PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
   return !!real && String(pw) === real;
 }
 
@@ -58,9 +50,25 @@ function readStatus_() {
   return map;
 }
 
+// True when the typed account number matches at least one payslip account and every
+// matching account is Inactive. Employees type the last digits, so match like the lookup does.
 function isInactive_(acct) {
-  var s = readStatus_()[normAcct_(acct)];
-  return !!s && s.status.toLowerCase() === 'inactive';
+  var typed = normAcct_(acct);
+  if (!typed) return false;
+  var statuses = readStatus_();
+  var anyInactive = Object.keys(statuses).some(function (k) { return statuses[k].status.toLowerCase() === 'inactive'; });
+  if (!anyInactive) return false; // common case: skip reading the data sheet
+  var vals = dataSheet_().getDataRange().getValues();
+  var matched = {}, n = 0;
+  for (var i = 0; i < vals.length; i++) {
+    var a = normAcct_(vals[i][0]);
+    if (!a || !/\d/.test(a) || matched[a]) continue;
+    if (acctMatches_(a, typed)) { matched[a] = true; n++; }
+  }
+  if (!n) return false;
+  return Object.keys(matched).every(function (a) {
+    return !!statuses[a] && statuses[a].status.toLowerCase() === 'inactive';
+  });
 }
 
 function writeStatus_(accts, status) {
@@ -76,8 +84,23 @@ function writeStatus_(accts, status) {
   if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, 3).setValues(fresh);
 }
 
+// The payslip data sheet: first tab not named "Status". Do not use getActiveSheet():
+// creating the Status tab makes it the active sheet.
 function dataSheet_() {
-  return SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var sheets = SpreadsheetApp.getActiveSpreadsheet().getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].getName() !== STATUS_SHEET) return sheets[i];
+  }
+  return sheets[0];
+}
+
+// Same matching rules as the employee lookup in Code.gs (leading zeros / last digits).
+function acctMatches_(rowAcct, acct) {
+  var search = acct.replace(/^0+/, '');
+  var rowSearch = rowAcct.replace(/^0+/, '');
+  if (!search) return rowAcct === acct;
+  return rowAcct === acct || rowSearch === search ||
+         rowAcct.slice(-acct.length) === acct || rowAcct.slice(-search.length) === search;
 }
 
 function nameFromResponse_(resp) {
