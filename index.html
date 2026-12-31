@@ -307,6 +307,66 @@
       }).catch(function() { document.getElementById('empMsg').textContent = '⚠️ Cannot connect.'; });
     });
 
+    function parseAcctList(text) {
+      const seen = {}, out = [];
+      String(text || '').split(/[\s,;]+/).forEach(function(t) {
+        t = t.trim().replace(/^'/, '');
+        if (t && /\d/.test(t) && !seen[t]) { seen[t] = 1; out.push(t); }
+      });
+      return out;
+    }
+
+    let _bulkAccts = [];
+
+    function bulkPreview() {
+      const pv = document.getElementById('bulkPreview'), btn = document.getElementById('bulkConfirm');
+      _bulkAccts = parseAcctList(document.getElementById('bulkText').value);
+      btn.style.display = 'none';
+      if (!_bulkAccts.length) { pv.textContent = 'No account numbers found.'; return; }
+      pv.textContent = 'Checking ' + _bulkAccts.length + ' account(s)...';
+      adminPost({ action: 'bulkSetStatus', password: _adminPw, accts: _bulkAccts, status: 'Inactive', dryRun: true })
+        .then(function(d) {
+          if (d.status !== 'ok') { pv.textContent = '⚠️ ' + (d.message || 'Error'); return; }
+          _bulkAccts = d.updated;
+          pv.textContent = d.updated.length + ' account(s) will be deactivated, ' + d.notFound.length + ' not found' +
+            (d.notFound.length ? ': ' + d.notFound.join(', ') : '') + '.';
+          btn.style.display = d.updated.length ? 'inline-block' : 'none';
+        })
+        .catch(function() { pv.textContent = '⚠️ Cannot connect.'; });
+    }
+
+    function bulkConfirm() {
+      const pv = document.getElementById('bulkPreview');
+      askAdminPassword('Deactivate ' + _bulkAccts.length + ' account(s)? Enter the admin password to confirm.').then(function(pw) {
+        if (!pw) return;
+        return adminPost({ action: 'bulkSetStatus', password: pw, accts: _bulkAccts, status: 'Inactive' }).then(function(d) {
+          if (d.status !== 'ok') { pv.textContent = '⚠️ ' + (d.message || 'Error'); return; }
+          pv.textContent = '✅ ' + d.updated.length + ' account(s) deactivated.';
+          document.getElementById('bulkConfirm').style.display = 'none';
+          document.getElementById('bulkText').value = '';
+        });
+      }).catch(function() { pv.textContent = '⚠️ Cannot connect.'; });
+    }
+
+    document.getElementById('bulkFile').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      const ta = document.getElementById('bulkText');
+      if (/\.(txt|csv)$/i.test(file.name)) {
+        reader.onload = function(ev) { ta.value = (ta.value ? ta.value + '\n' : '') + ev.target.result; };
+        reader.readAsText(file);
+      } else {
+        reader.onload = function(ev) {
+          const wb = XLSX.read(ev.target.result, { type: 'array' });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', header: 1 });
+          ta.value = (ta.value ? ta.value + '\n' : '') + rows.map(function(r) { return String(r[0] || ''); }).join('\n');
+        };
+        reader.readAsArrayBuffer(file);
+      }
+      e.target.value = '';
+    });
+
     document.getElementById('xlfile').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;

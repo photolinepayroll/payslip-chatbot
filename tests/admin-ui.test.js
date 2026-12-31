@@ -100,3 +100,48 @@ test('employees tab escapes names from the sheet', async () => {
     await browser.close();
   }
 });
+
+test('parseAcctList splits on newlines/commas, drops headers and duplicates', async () => {
+  const { browser, page } = await openPage(c => okPassword(c) || {});
+  try {
+    const out = await page.evaluate(() => parseAcctList("Account No\n11112222, 33334444\n'55556666;11112222\n\n"));
+    assert.deepStrictEqual(out, ['11112222', '33334444', '55556666']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('bulk deactivate: preview (dry run, session password) then confirm (password asked)', async () => {
+  const handler = c => {
+    const pw = okPassword(c);
+    if (pw) return pw;
+    if (c.body && c.body.action === 'bulkSetStatus') {
+      if (c.body.password !== 'good') return { status: 'wrongpassword', message: 'Wrong password' };
+      return { status: 'ok', updated: ['11112222'], notFound: ['99999999'] };
+    }
+    return { status: 'ok', results: [], inactive: [] };
+  };
+  const { browser, page, calls } = await openPage(handler);
+  try {
+    await adminLogin(page);
+    await page.click('[data-tab="bulk"]');
+    await page.fill('#bulkText', '11112222\n99999999');
+    await page.click('#pane-bulk .password-row button');
+    await page.waitForFunction(() => /1 account\(s\) will be deactivated, 1 not found/.test(document.getElementById('bulkPreview').textContent), null, { timeout: 5000 });
+    assert.match(await page.textContent('#bulkPreview'), /99999999/);
+    const dry = calls.find(c => c.body && c.body.dryRun);
+    assert.strictEqual(dry.body.password, 'good');
+    assert.strictEqual(calls.filter(c => c.body && c.body.action === 'bulkSetStatus' && !c.body.dryRun).length, 0);
+
+    await page.click('#bulkConfirm');
+    await page.waitForSelector('#pwModal', { state: 'visible' });
+    await page.fill('#pwModalInput', 'good');
+    await page.click('#pwModalOk');
+    await page.waitForFunction(() => /1 account\(s\) deactivated/.test(document.getElementById('bulkPreview').textContent), null, { timeout: 5000 });
+    const real = calls.find(c => c.body && c.body.action === 'bulkSetStatus' && !c.body.dryRun);
+    assert.deepStrictEqual(real.body.accts, ['11112222']);
+    assert.strictEqual(real.body.status, 'Inactive');
+  } finally {
+    await browser.close();
+  }
+});
